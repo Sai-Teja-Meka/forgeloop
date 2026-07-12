@@ -7,6 +7,7 @@ from app import __version__
 from app.log import configure_logging
 from app.routes.documents import router as documents_router
 from app.routes.healthz import router as healthz_router
+from app.routes.query import router as query_router
 from app.routes.workspaces import router as workspaces_router
 from app.settings import get_settings
 
@@ -24,6 +25,7 @@ def create_app() -> FastAPI:
     app.include_router(healthz_router)
     app.include_router(workspaces_router)
     app.include_router(documents_router)
+    app.include_router(query_router)
     return app
 
 

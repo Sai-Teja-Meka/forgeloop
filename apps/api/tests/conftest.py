@@ -1,8 +1,9 @@
-"""Shared fixtures: dockerized dev stack, migrated schema, and auth-bypass clients."""
+"""Shared fixtures: dockerized dev stack, migrated schema, auth-bypass clients, RAG fakes."""
 
 import socket
 import subprocess
 from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -11,9 +12,11 @@ from alembic.config import Config
 from fastapi import FastAPI
 
 from alembic import command
+from app import deps
 from app.auth import DEV_ORG_HEADER, DEV_ROLE_HEADER, DEV_USER_HEADER
 from app.main import create_app
 from app.settings import get_settings
+from tests.fakes import FakeBlobStore, FakeEmbedder, FakeProvider, InlineEnqueuer
 
 API_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = API_DIR.parents[1]
@@ -76,3 +79,31 @@ async def make_client(bypass_app: FastAPI) -> AsyncIterator[ClientFactory]:
     yield _make
     for client in clients:
         await client.aclose()
+
+
+@dataclass
+class RagFakes:
+    """Hermetic RAG dependencies wired into the app under test."""
+
+    blob: FakeBlobStore
+    embedder: FakeEmbedder
+    queue: InlineEnqueuer
+    provider: FakeProvider
+
+
+@pytest.fixture
+def rag(bypass_app: FastAPI) -> RagFakes:
+    """Override blob/embedder/queue/provider deps with deterministic fakes.
+
+    The queue runs ingest jobs inline on the session event loop (no live arq
+    worker); the provider echoes `provider.reply`, which tests may set.
+    """
+    blob = FakeBlobStore()
+    embedder = FakeEmbedder()
+    queue = InlineEnqueuer(blob, embedder)
+    provider = FakeProvider()
+    bypass_app.dependency_overrides[deps.get_blob_store] = lambda: blob
+    bypass_app.dependency_overrides[deps.get_embedder] = lambda: embedder
+    bypass_app.dependency_overrides[deps.get_enqueuer] = lambda: queue
+    bypass_app.dependency_overrides[deps.get_provider_factory] = lambda: (lambda name: provider)
+    return RagFakes(blob=blob, embedder=embedder, queue=queue, provider=provider)
