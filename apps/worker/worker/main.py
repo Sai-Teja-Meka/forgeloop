@@ -10,10 +10,10 @@ environment as the API (database, redis, blob dir).
 from typing import Any
 
 import structlog
-from arq.connections import RedisSettings
-
 from app.db import get_engine
 from app.ingest import ingest_document
+from arq.connections import RedisSettings
+
 from worker.settings import get_settings
 
 log = structlog.get_logger()
