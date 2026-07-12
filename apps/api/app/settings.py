@@ -2,14 +2,11 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Temporary local alias; replaced by `from app.kernel.types import ProviderName`
-# once the kernel types land (app -> kernel imports are the allowed direction).
-ProviderName = Literal["anthropic", "groq", "gemini", "ollama"]
+from app.kernel.types import ProviderName
 
 
 class Settings(BaseSettings):
