@@ -1,0 +1,10 @@
+{
+  "name": "worker",
+  "private": true,
+  "scripts": {
+    "dev": "uv run arq worker.main.WorkerSettings",
+    "lint": "uv run ruff check worker tests",
+    "typecheck": "uv run mypy worker tests",
+    "test": "uv run pytest"
+  }
+}

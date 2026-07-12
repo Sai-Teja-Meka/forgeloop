@@ -1,0 +1,64 @@
+name: verify
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: uv sync --all-packages --locked
+
+      - name: Start postgres + redis
+        run: docker compose -f docker-compose.dev.yml up -d --wait
+
+      - name: make verify
+        run: make verify
+
+  kernel-seal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fail if one change touches both kernel/ and selfharness/
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+            if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+              BASE="$(git rev-parse HEAD~1 2>/dev/null || git hash-object -t tree /dev/null)"
+            fi
+          fi
+          CHANGED="$(git diff --name-only "$BASE"...HEAD || git diff --name-only "$BASE" HEAD)"
+          echo "Changed files:"
+          echo "$CHANGED"
+          KERNEL="$(echo "$CHANGED" | grep -c '^apps/api/app/kernel/' || true)"
+          SELF="$(echo "$CHANGED" | grep -c '^apps/api/app/selfharness/' || true)"
+          if [ "$KERNEL" -gt 0 ] && [ "$SELF" -gt 0 ]; then
+            echo "::error::Kernel seal violated: this change touches both apps/api/app/kernel/ and apps/api/app/selfharness/. The loop may rewrite its harness, never its judge."
+            exit 1
+          fi
+          echo "Kernel seal intact."

@@ -1,0 +1,32 @@
+COMPOSE := docker compose -f docker-compose.dev.yml
+
+.PHONY: setup dev verify db-up db-down db-migrate schema-gen
+
+## setup: install all JS and Python dependencies
+setup:
+	pnpm install
+	uv sync --all-packages
+
+## db-up: start dockerized postgres + redis and wait until healthy
+db-up:
+	$(COMPOSE) up -d --wait
+
+## db-down: stop the dev databases
+db-down:
+	$(COMPOSE) down
+
+## db-migrate: apply alembic migrations to the dev database
+db-migrate:
+	cd apps/api && uv run alembic upgrade head
+
+## schema-gen: export the OpenAPI spec and regenerate the TypeScript client
+schema-gen:
+	pnpm run schema-gen
+
+## dev: start databases and all app dev servers
+dev: db-up
+	pnpm turbo run dev
+
+## verify: the done-word — lint, typecheck, tests, builds. Green or it didn't happen.
+verify:
+	pnpm turbo run lint typecheck test build

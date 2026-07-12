@@ -1,0 +1,10 @@
+{
+  "name": "api",
+  "private": true,
+  "scripts": {
+    "dev": "uv run uvicorn app.main:app --reload --port 8000",
+    "lint": "uv run ruff check app tests scripts alembic",
+    "typecheck": "uv run mypy app tests scripts",
+    "test": "uv run pytest"
+  }
+}
