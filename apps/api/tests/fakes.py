@@ -144,3 +144,34 @@ class FakeBlobStore:
 
     async def get(self, key: str) -> bytes:
         return self.blobs[key]
+
+
+class InlineEnqueuer:
+    """Runs ingest jobs synchronously in-process.
+
+    Keeps API tests on the single session event loop (no live arq worker) and
+    exercises the real run_ingest flow. Works because the upload route commits
+    the document row before enqueueing.
+    """
+
+    def __init__(self, blob: FakeBlobStore, embedder: FakeEmbedder) -> None:
+        self.blob = blob
+        self.embedder = embedder
+        self.jobs: list[tuple[str, tuple[str, ...]]] = []
+
+    async def enqueue(self, job: str, *args: str) -> None:
+        # Imported lazily so kernel-only test runs never touch the db module.
+        import contextlib
+
+        from app.db import get_sessionmaker
+        from app.ingest import run_ingest
+
+        self.jobs.append((job, args))
+        assert job == "ingest_document", f"unexpected job {job!r}"
+        async with get_sessionmaker()() as session:
+            # A failed ingest records itself on the document row; like arq,
+            # the queue itself swallows the raised error.
+            with contextlib.suppress(Exception):
+                await run_ingest(
+                    uuid.UUID(args[0]), session=session, blob=self.blob, embedder=self.embedder
+                )
