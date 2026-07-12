@@ -1,0 +1,48 @@
+"""Override-friendly FastAPI dependencies for RAG infrastructure.
+
+Tests replace these via app.dependency_overrides; routes never construct
+adapters directly.
+"""
+
+from collections.abc import Callable
+from typing import Annotated
+
+from fastapi import Depends
+
+from app.adapters.blob import BlobStore, LocalBlobStore
+from app.kernel.ports import ChatProvider, Embedder
+from app.kernel.types import ProviderName
+from app.providers.factory import create_provider
+from app.queue import ArqEnqueuer, Enqueuer
+from app.settings import get_settings
+
+ProviderFactory = Callable[[ProviderName], ChatProvider]
+
+
+def get_embedder() -> Embedder:
+    # Lazy import: fastembed pulls onnxruntime; load it only when a route
+    # actually needs embeddings (tests override this dependency entirely).
+    from app.adapters.embedder import FastembedEmbedder
+
+    return FastembedEmbedder()
+
+
+def get_blob_store() -> BlobStore:
+    return LocalBlobStore(get_settings().blob_dir)
+
+
+def get_enqueuer() -> Enqueuer:
+    return ArqEnqueuer()
+
+
+def get_provider_factory() -> ProviderFactory:
+    def factory(name: ProviderName) -> ChatProvider:
+        return create_provider(name, get_settings())
+
+    return factory
+
+
+EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+BlobStoreDep = Annotated[BlobStore, Depends(get_blob_store)]
+EnqueuerDep = Annotated[Enqueuer, Depends(get_enqueuer)]
+ProviderFactoryDep = Annotated[ProviderFactory, Depends(get_provider_factory)]

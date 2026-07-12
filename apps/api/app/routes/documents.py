@@ -1,0 +1,96 @@
+"""Workspace document upload, listing, and ingestion-status polling."""
+
+import uuid
+from datetime import datetime
+from pathlib import PurePath
+
+from fastapi import APIRouter, HTTPException, UploadFile, status
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+
+from app.db import SessionDep
+from app.deps import BlobStoreDep, EnqueuerDep
+from app.models import Document
+from app.tenancy import WorkspaceDep
+
+router = APIRouter(prefix="/workspaces/{workspace_id}/documents", tags=["documents"])
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+ALLOWED_SUFFIXES = frozenset({".pdf", ".docx", ".txt", ".md", ".csv"})
+
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    filename: str
+    kind: str
+    status: str
+    error: str | None
+    chunk_count: int
+    created_at: datetime
+
+
+@router.post("", status_code=status.HTTP_202_ACCEPTED)
+async def upload_document(
+    workspace: WorkspaceDep,
+    session: SessionDep,
+    blob: BlobStoreDep,
+    queue: EnqueuerDep,
+    file: UploadFile,
+) -> DocumentOut:
+    filename = file.filename or ""
+    suffix = PurePath(filename).suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=f"unsupported file type {suffix or '(none)'!r}; "
+            "allowed: pdf, docx, txt, md, csv",
+        )
+    data = await file.read()
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="file is empty")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="file exceeds 10 MiB")
+
+    key = await blob.put(data)
+    document = Document(
+        workspace_id=workspace.id,
+        filename=filename,
+        kind=suffix.lstrip("."),
+        blob_key=key,
+        status="pending",
+    )
+    session.add(document)
+    await session.flush()
+    # Deliberate commit BEFORE enqueue (the session dep normally commits at
+    # request end): a worker may pick the job up within milliseconds and must
+    # see the row. Do not "clean this up" to flush-only.
+    await session.commit()
+    await queue.enqueue("ingest_document", str(document.id))
+    return DocumentOut.model_validate(document)
+
+
+@router.get("")
+async def list_documents(workspace: WorkspaceDep, session: SessionDep) -> list[DocumentOut]:
+    stmt = (
+        select(Document)
+        .where(Document.workspace_id == workspace.id)
+        .order_by(Document.created_at, Document.id)
+    )
+    documents = (await session.execute(stmt)).scalars().all()
+    return [DocumentOut.model_validate(d) for d in documents]
+
+
+@router.get("/{document_id}")
+async def get_document(
+    document_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+) -> DocumentOut:
+    stmt = select(Document).where(
+        Document.id == document_id, Document.workspace_id == workspace.id
+    )
+    document = (await session.execute(stmt)).scalar_one_or_none()
+    if document is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return DocumentOut.model_validate(document)
