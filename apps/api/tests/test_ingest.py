@@ -105,3 +105,48 @@ async def test_missing_document_is_an_idempotent_noop() -> None:
         await run_ingest(
             uuid.uuid4(), session=session, blob=FakeBlobStore(), embedder=FakeEmbedder()
         )  # must not raise
+
+
+class _ReadyLogBoom:
+    """Logger whose sink fails exactly on the post-commit ingest.ready line."""
+
+    def info(self, event: str, **kwargs: object) -> None:
+        if event == "ingest.ready":
+            raise RuntimeError("log sink unavailable")
+
+    def warning(self, event: str, **kwargs: object) -> None:
+        pass
+
+    def error(self, event: str, **kwargs: object) -> None:
+        pass
+
+
+async def test_post_commit_failure_never_remarks_ready_document_as_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression (6455478): once the ready-commit lands, a late failure such as
+    a broken log sink must surface to the caller without flipping the document
+    back to failed or touching its committed chunks."""
+    blob = FakeBlobStore()
+    data = (CORPUS / "aurora_station.md").read_bytes()
+    document_id = await _seed_document(blob, data, "aurora_station.md")
+    monkeypatch.setattr("app.ingest.log", _ReadyLogBoom())
+
+    async with get_sessionmaker()() as session:
+        with pytest.raises(RuntimeError, match="log sink unavailable"):
+            await run_ingest(document_id, session=session, blob=blob, embedder=FakeEmbedder())
+
+    async with get_sessionmaker()() as session:
+        document = (
+            (await session.execute(select(Document).where(Document.id == document_id)))
+            .scalars()
+            .one()
+        )
+        chunk_rows = (
+            (await session.execute(select(Chunk).where(Chunk.document_id == document_id)))
+            .scalars()
+            .all()
+        )
+    assert document.status == "ready"
+    assert document.error is None
+    assert document.chunk_count == len(chunk_rows) > 0
