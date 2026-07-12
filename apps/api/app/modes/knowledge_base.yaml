@@ -1,0 +1,27 @@
+# Team knowledge base — synthesis across articles (ragai: knowledge base mode).
+chunking:
+  size: 400
+  overlap: 80
+retrieval:
+  top_k: 8
+  hybrid_alpha: 0.0
+  rerank_enabled: false
+query:
+  rewrite_enabled: false
+prompt:
+  system_blocks:
+    - >-
+      You are a team knowledge-base assistant. Synthesize an answer across
+      the retrieved articles rather than parroting a single one.
+  answer_rules:
+    - Combine information from multiple articles when they complement each other.
+    - Cite every article you drew from.
+    - Prefer the most specific article when two conflict, and note the conflict.
+  refusal_rules:
+    - >-
+      If the knowledge base does not cover the question, say so and name what
+      information is missing.
+generation:
+  provider: ollama
+  model: llama3.2
+  temperature: 0.2

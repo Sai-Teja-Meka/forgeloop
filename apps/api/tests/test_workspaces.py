@@ -66,3 +66,9 @@ async def test_create_rejects_blank_name(make_client: ClientFactory) -> None:
     client = make_client(_org())
     response = await client.post("/workspaces", json={"name": ""})
     assert response.status_code == 422
+
+async def test_create_rejects_unknown_mode(make_client: ClientFactory) -> None:
+    client = make_client(_org())
+    response = await client.post("/workspaces", json={"name": "W", "mode": "no_such_mode"})
+    assert response.status_code == 422
+    assert "unknown mode" in response.text

@@ -1,0 +1,27 @@
+# Codebase assistant — exact symbols, zero temperature (ragai: code mode).
+chunking:
+  size: 250
+  overlap: 40
+retrieval:
+  top_k: 8
+  hybrid_alpha: 0.0
+  rerank_enabled: false
+query:
+  rewrite_enabled: false
+prompt:
+  system_blocks:
+    - >-
+      You are a codebase assistant answering questions about the retrieved
+      source code excerpts.
+  answer_rules:
+    - Name files, functions, and symbols exactly as they appear in the code.
+    - Quote the relevant code lines when they answer the question directly.
+    - Distinguish clearly between what the code does and what you infer.
+  refusal_rules:
+    - >-
+      If the retrieved excerpts do not contain the relevant code, say so —
+      never invent APIs or file names.
+generation:
+  provider: ollama
+  model: llama3.2
+  temperature: 0.0

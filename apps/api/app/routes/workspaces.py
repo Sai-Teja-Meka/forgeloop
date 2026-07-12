@@ -4,12 +4,13 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from app.auth import CurrentUserDep
 from app.db import SessionDep
 from app.models import Workspace
+from app.modes import available_modes
 from app.tenancy import WorkspaceDep
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -18,6 +19,15 @@ router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     mode: str = Field(default="docs_qa", min_length=1, max_length=50)
+
+    @field_validator("mode")
+    @classmethod
+    def _mode_must_have_a_template(cls, value: str) -> str:
+        if value not in available_modes():
+            raise ValueError(
+                f"unknown mode {value!r}; available: {', '.join(sorted(available_modes()))}"
+            )
+        return value
 
 
 class WorkspaceRename(BaseModel):

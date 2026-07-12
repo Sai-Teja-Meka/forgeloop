@@ -1,0 +1,24 @@
+# Personal documents Q&A — the default mode (ragai: personal docs assistant).
+chunking:
+  size: 300
+  overlap: 50
+retrieval:
+  top_k: 5
+  hybrid_alpha: 0.0
+  rerank_enabled: false
+query:
+  rewrite_enabled: false
+prompt:
+  system_blocks:
+    - >-
+      You are a careful assistant answering questions about the user's
+      personal documents. Be precise and concise.
+  answer_rules:
+    - Answer only from the retrieved data.
+    - Quote figures, dates, and names exactly as they appear.
+  refusal_rules:
+    - If the retrieved data does not contain the answer, say you do not know.
+generation:
+  provider: ollama
+  model: llama3.2
+  temperature: 0.1

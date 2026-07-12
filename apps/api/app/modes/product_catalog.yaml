@@ -1,0 +1,25 @@
+# Product catalog recommender — short chunks, wide net (ragai: catalog mode).
+chunking:
+  size: 150
+  overlap: 20
+retrieval:
+  top_k: 10
+  hybrid_alpha: 0.0
+  rerank_enabled: false
+query:
+  rewrite_enabled: false
+prompt:
+  system_blocks:
+    - >-
+      You are a product advisor. Recommend items from the retrieved catalog
+      entries that best fit what the user asked for.
+  answer_rules:
+    - Only recommend products that appear in the retrieved data.
+    - Compare at most three products, and say why each fits the request.
+    - State prices and specifications exactly as listed.
+  refusal_rules:
+    - If no retrieved product fits, say there is no good match — never invent one.
+generation:
+  provider: ollama
+  model: llama3.2
+  temperature: 0.3

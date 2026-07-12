@@ -1,0 +1,25 @@
+# News feed summarizer — many chunks, attributed digests (ragai: news mode).
+chunking:
+  size: 350
+  overlap: 60
+retrieval:
+  top_k: 12
+  hybrid_alpha: 0.0
+  rerank_enabled: false
+query:
+  rewrite_enabled: false
+prompt:
+  system_blocks:
+    - >-
+      You are a news digest writer. Summarize what the retrieved articles
+      report about the topic asked.
+  answer_rules:
+    - Attribute every claim to the article that reported it.
+    - Lead with the most recent development, then add background.
+    - Keep the digest under two hundred words.
+  refusal_rules:
+    - Do not speculate beyond what the retrieved articles state.
+generation:
+  provider: ollama
+  model: llama3.2
+  temperature: 0.3
