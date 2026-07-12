@@ -74,7 +74,6 @@ async def run_ingest(
         document.status = "ready"
         document.chunk_count = len(chunks)
         await session.commit()
-        log.info("ingest.ready", document_id=str(document.id), chunks=len(chunks))
     except Exception as exc:
         await session.rollback()
         await session.execute(
@@ -85,6 +84,9 @@ async def run_ingest(
         await session.commit()
         log.error("ingest.failed", document_id=str(document_id), error=str(exc))
         raise
+    # Outside the try: once the ready-commit landed, nothing (not even a
+    # failing log write) may re-mark this document as failed.
+    log.info("ingest.ready", document_id=str(document.id), chunks=len(chunks))
 
 
 async def ingest_document(ctx: dict[str, Any], document_id: str) -> str:

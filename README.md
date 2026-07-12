@@ -32,6 +32,42 @@ the generated typed client and should show `db: ok` and `redis: ok`. Visit
 `/workspaces` to create, rename, and delete workspaces (dev auth bypass —
 see below).
 
+## The RAG pipeline (keyless local dev)
+
+Document ingestion runs as an arq job: upload -> blob store -> parse ->
+chunk -> embed (fastembed, bge-small-en-v1.5) -> pgvector rows. Queries run
+the sealed-kernel pipeline using the workspace's mode template
+(`apps/api/app/modes/*.yaml` — all five default to local ollama, so no API
+keys are needed). Start the worker next to `make dev`:
+
+```sh
+cd apps/worker && uv run arq worker.main.WorkerSettings
+```
+
+The worker needs the same `FORGELOOP_*` env as the API. If the API and worker
+run from different working directories, set `FORGELOOP_BLOB_DIR` to an
+absolute path so both see the same blob store. Then, with
+[ollama](https://ollama.com) running and `llama3.2` pulled:
+
+```sh
+curl -X POST :8000/workspaces -H 'content-type: application/json' \
+     -d '{"name":"Docs","mode":"docs_qa"}'                       # -> id
+curl -X POST :8000/workspaces/<id>/documents -F 'file=@notes.md' # -> 202
+curl :8000/workspaces/<id>/documents/<doc_id>                    # poll: pending -> processing -> ready
+curl -X POST :8000/workspaces/<id>/query -H 'content-type: application/json' \
+     -d '{"question":"..."}'                                     # cited answer + usage
+```
+
+First ingest downloads the ~130 MB embedding model from Hugging Face. On
+machines with TLS interception (corporate CAs), that download can fail with
+`CERTIFICATE_VERIFY_FAILED`; pre-download once via the OS trust store:
+
+```sh
+cd apps/api && uv pip install truststore && uv run python -c \
+  "import truststore; truststore.inject_into_ssl(); \
+   from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
+```
+
 ## Layout
 
 | Path | What it is |
@@ -39,7 +75,8 @@ see below).
 | `apps/api` | FastAPI + SQLAlchemy 2 + Alembic (Python 3.12, uv workspace member) |
 | `apps/api/app/kernel` | The sealed kernel — see its README for the seal rules |
 | `apps/api/app/selfharness` | The self-improvement loop — may never write into `kernel/` |
-| `apps/worker` | arq worker on Redis (uv workspace member) |
+| `apps/worker` | arq worker on Redis (uv workspace member; runs the api package's ingest job) |
+| `apps/api/app/modes` | The five ragai modes as YAML harnesses — data, not code |
 | `apps/web` | Next.js 15 App Router, TS strict, Tailwind, shadcn/ui |
 | `packages/schemas` | OpenAPI spec + generated TypeScript client — the only way web calls the API |
 
