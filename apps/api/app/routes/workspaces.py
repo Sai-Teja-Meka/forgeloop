@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.auth import CurrentUserDep
 from app.db import SessionDep
+from app.harness.service import seed_harness_v1
 from app.models import Workspace
 from app.modes import available_modes
 from app.tenancy import WorkspaceDep
@@ -41,6 +42,7 @@ class WorkspaceOut(BaseModel):
     org_id: str
     name: str
     mode: str
+    active_harness_version: int
     created_at: datetime
 
 
@@ -51,6 +53,7 @@ async def create_workspace(
     workspace = Workspace(org_id=user.org_id, name=body.name, mode=body.mode)
     session.add(workspace)
     await session.flush()
+    await seed_harness_v1(session, workspace)
     return WorkspaceOut.model_validate(workspace)
 
 

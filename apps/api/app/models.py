@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -32,6 +33,10 @@ EMBEDDING_DIM = 384
 DocumentStatus = Literal["pending", "processing", "ready", "failed"]
 
 DOCUMENT_STATUSES: tuple[DocumentStatus, ...] = ("pending", "processing", "ready", "failed")
+
+HarnessCreator = Literal["user", "loop"]
+
+HARNESS_CREATORS: tuple[HarnessCreator, ...] = ("user", "loop")
 
 
 class Base(DeclarativeBase):
@@ -85,6 +90,35 @@ class Workspace(Base):
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     mode: Mapped[str] = mapped_column(String(50), nullable=False, default="docs_qa")
+    # Pointer into harness_versions: the version the pipeline runs. Rollback
+    # moves this pointer; it never rewrites version rows.
+    active_harness_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class HarnessVersion(Base):
+    """One immutable harness snapshot. The ledger only ever appends; a version's
+    yaml is never edited after insert (activation is a workspace-pointer move)."""
+
+    __tablename__ = "harness_versions"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "version", name="uq_harness_versions_workspace_version"),
+        CheckConstraint("created_by IN ('user', 'loop')", name="valid_created_by"),
+        CheckConstraint("version >= 1", name="version_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    yaml: Mapped[str] = mapped_column(Text, nullable=False)
+    schema_valid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(String(16), nullable=False)
+    parent_version: Mapped[int | None] = mapped_column(Integer)
+    comment: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
