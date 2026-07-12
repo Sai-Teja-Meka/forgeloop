@@ -13,6 +13,8 @@ dependencies = [
     "pydantic-settings>=2.7",
     "structlog>=24.4",
     "redis>=5.2",
+    "pyjwt[crypto]>=2.10",
+    "anyio>=4.6",
 ]
 
 [dependency-groups]
@@ -33,6 +35,10 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# One loop for the whole session: the app's engine/sessionmaker are cached per
+# process, and asyncpg pools must not be shared across event loops.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 
 [tool.ruff]

@@ -1,16 +1,24 @@
-"""Shared fixtures: ensure the dockerized dev stack is up and migrated to head."""
+"""Shared fixtures: dockerized dev stack, migrated schema, and auth-bypass clients."""
 
 import socket
 import subprocess
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic.config import Config
+from fastapi import FastAPI
 
 from alembic import command
+from app.auth import DEV_ORG_HEADER, DEV_ROLE_HEADER, DEV_USER_HEADER
+from app.main import create_app
+from app.settings import get_settings
 
 API_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = API_DIR.parents[1]
+
+ClientFactory = Callable[..., httpx.AsyncClient]
 
 
 def _port_open(host: str, port: int) -> bool:
@@ -40,3 +48,31 @@ def database() -> None:
     cfg = Config(str(API_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(API_DIR / "alembic"))
     command.upgrade(cfg, "head")
+
+
+@pytest.fixture
+def bypass_app(monkeypatch: pytest.MonkeyPatch) -> Iterator[FastAPI]:
+    """App with DEV_AUTH_BYPASS on, as local dev and tests run it."""
+    monkeypatch.setenv("FORGELOOP_DEV_AUTH_BYPASS", "1")
+    get_settings.cache_clear()
+    yield create_app()
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+async def make_client(bypass_app: FastAPI) -> AsyncIterator[ClientFactory]:
+    """Factory for clients acting as a given (org, user, role) via dev-bypass headers."""
+    clients: list[httpx.AsyncClient] = []
+
+    def _make(org_id: str, user_id: str = "user_dev", role: str = "owner") -> httpx.AsyncClient:
+        client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=bypass_app),
+            base_url="http://test",
+            headers={DEV_ORG_HEADER: org_id, DEV_USER_HEADER: user_id, DEV_ROLE_HEADER: role},
+        )
+        clients.append(client)
+        return client
+
+    yield _make
+    for client in clients:
+        await client.aclose()
