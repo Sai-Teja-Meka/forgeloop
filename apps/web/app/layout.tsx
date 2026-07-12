@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+
+import { AuthCorner, AuthProvider } from "@/lib/auth";
 
 import "./globals.css";
 
@@ -14,7 +17,28 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        <AuthProvider>
+          <header className="fixed inset-x-0 top-0 z-10 flex h-12 items-center gap-6 border-b bg-background/80 px-6 backdrop-blur">
+            <Link href="/" className="text-sm font-semibold">
+              Forgeloop
+            </Link>
+            <nav className="flex flex-1 gap-4 text-sm">
+              <Link href="/" className="underline-offset-4 hover:underline">
+                Status
+              </Link>
+              <Link
+                href="/workspaces"
+                className="underline-offset-4 hover:underline"
+              >
+                Workspaces
+              </Link>
+            </nav>
+            <AuthCorner />
+          </header>
+          {children}
+        </AuthProvider>
+      </body>
     </html>
   );
 }
