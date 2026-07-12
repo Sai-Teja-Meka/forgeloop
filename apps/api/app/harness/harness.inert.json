@@ -1,0 +1,29 @@
+{
+  "$comment": "Machine-readable inert-knob metadata for harness.schema.json. The self-improvement proposer (Prompt 7) MUST load this file and never propose a change to a key while its inert_when condition holds — proposals against inert keys waste validation-arena runs measuring no-ops. Hand-maintained; test_harness_schema.py proves every key resolves into the derived schema.",
+  "schema": "harness.schema.json",
+  "inert_keys": [
+    {
+      "key": "query.rewrite_enabled",
+      "inert_when": "always",
+      "reason": "the enabled branch of rewrite_query only normalizes whitespace; no real LLM rewrite exists in v1"
+    },
+    {
+      "key": "retrieval.rerank_enabled",
+      "inert_when": "always",
+      "reason": "stored but unused: no reranking atom exists in v1"
+    },
+    {
+      "key": "retrieval.hybrid_alpha",
+      "inert_when": "always",
+      "reason": "stored but unused: retrieval is pure cosine similarity; no hybrid-search atom exists in v1"
+    },
+    {
+      "key": "generation.temperature",
+      "inert_when": {
+        "key": "generation.provider",
+        "equals": "anthropic"
+      },
+      "reason": "the anthropic adapter omits temperature entirely (the API rejects sampling params on current Claude models); live for groq, gemini, and ollama"
+    }
+  ]
+}

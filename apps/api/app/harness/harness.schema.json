@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "ChunkingConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "overlap": {
+          "minimum": 0,
+          "title": "Overlap",
+          "type": "integer"
+        },
+        "size": {
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "size",
+        "overlap"
+      ],
+      "title": "ChunkingConfig",
+      "type": "object"
+    },
+    "GenerationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "anthropic",
+            "groq",
+            "gemini",
+            "ollama"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "temperature": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Temperature",
+          "type": "number"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "temperature"
+      ],
+      "title": "GenerationConfig",
+      "type": "object"
+    },
+    "PromptConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "answer_rules": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Answer Rules",
+          "type": "array"
+        },
+        "refusal_rules": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Refusal Rules",
+          "type": "array"
+        },
+        "system_blocks": {
+          "items": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "System Blocks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "system_blocks"
+      ],
+      "title": "PromptConfig",
+      "type": "object"
+    },
+    "QueryConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "rewrite_enabled": {
+          "title": "Rewrite Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rewrite_enabled"
+      ],
+      "title": "QueryConfig",
+      "type": "object"
+    },
+    "RetrievalConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "hybrid_alpha": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Hybrid Alpha",
+          "type": "number"
+        },
+        "rerank_enabled": {
+          "title": "Rerank Enabled",
+          "type": "boolean"
+        },
+        "top_k": {
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Top K",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "top_k",
+        "hybrid_alpha",
+        "rerank_enabled"
+      ],
+      "title": "RetrievalConfig",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Everything the future self-improvement loop is allowed to touch \u2014 as data.\n\nextra=\"forbid\" on the Harness and its five sections is the whitelist made\nexecutable: unknown keys are validation errors, and the derived JSON Schema\n(app/harness/harness.schema.json) inherits additionalProperties: false.",
+  "properties": {
+    "chunking": {
+      "$ref": "#/$defs/ChunkingConfig"
+    },
+    "generation": {
+      "$ref": "#/$defs/GenerationConfig"
+    },
+    "prompt": {
+      "$ref": "#/$defs/PromptConfig"
+    },
+    "query": {
+      "$ref": "#/$defs/QueryConfig"
+    },
+    "retrieval": {
+      "$ref": "#/$defs/RetrievalConfig"
+    }
+  },
+  "required": [
+    "chunking",
+    "retrieval",
+    "query",
+    "prompt",
+    "generation"
+  ],
+  "title": "Harness",
+  "type": "object"
+}
