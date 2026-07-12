@@ -52,6 +52,16 @@ self-improvement loop can never modify.
   are stored but unused. The future self-improvement loop must EXCLUDE inert
   keys from proposals until they are implemented, or the validation arena
   wastes runs measuring no-ops. Each site carries a code comment.
+- `generation.temperature` is provider-conditionally inert: the anthropic
+  adapter omits it entirely (the API rejects sampling params on current Claude
+  models), while groq/gemini/ollama send it live. A temperature proposal is a
+  no-op for anthropic-backed workspaces.
+- Prompt 4 directive: publish inert-knob metadata NEXT TO the harness JSON
+  Schema as a machine-readable sidecar — a list of inert keys with their
+  conditions (`query.rewrite_enabled`, `retrieval.rerank_enabled`,
+  `retrieval.hybrid_alpha` globally inert in v1; `generation.temperature`
+  inert when `provider == anthropic`) — so the Prompt 7 proposer consumes it
+  programmatically instead of relying on the code comments above.
 
 ## Definition of done, for every task
 - All acceptance criteria in the task prompt demonstrably met
