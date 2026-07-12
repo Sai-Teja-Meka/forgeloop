@@ -40,6 +40,19 @@ self-improvement loop can never modify.
 7. When unsure, write the failing test first and let the test define
    the truth.
 
+## Field notes
+- kernel/ import carve-out: `pypdf` and `python-docx` are the ONLY sanctioned
+  direct third-party imports inside kernel/ (in kernel/parse.py). They are pure
+  bytes->text transforms — no network, no filesystem, no env. This is NOT
+  precedent for other libraries in kernel/; everything else (db, embeddings,
+  http, yaml, queues) stays behind injected ports.
+- Inert harness knobs (v1): `query.rewrite_enabled`, `retrieval.rerank_enabled`,
+  and `retrieval.hybrid_alpha` have no real implementation yet —
+  rewrite_enabled's "on" branch is only whitespace normalization; the other two
+  are stored but unused. The future self-improvement loop must EXCLUDE inert
+  keys from proposals until they are implemented, or the validation arena
+  wastes runs measuring no-ops. Each site carries a code comment.
+
 ## Definition of done, for every task
 - All acceptance criteria in the task prompt demonstrably met
 - `make verify` green locally (paste the tail of its output)
