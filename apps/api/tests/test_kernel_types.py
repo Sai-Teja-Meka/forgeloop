@@ -42,6 +42,18 @@ def test_models_are_frozen() -> None:
         doc.text = "changed"  # type: ignore[misc]
 
 
+def test_harness_rejects_unknown_keys_at_every_level() -> None:
+    """The whitelist is executable: extra keys fail validation, top-level or nested."""
+    base = make_harness().model_dump()
+
+    with pytest.raises(ValidationError, match="judge_rubric"):
+        Harness.model_validate({**base, "judge_rubric": "evil"})
+
+    nested = {**base, "retrieval": {**base["retrieval"], "secret_boost": 2}}
+    with pytest.raises(ValidationError, match="secret_boost"):
+        Harness.model_validate(nested)
+
+
 @pytest.mark.parametrize(("size", "overlap"), [(100, 100), (100, 150), (0, 0), (100, -1)])
 def test_chunking_rejects_bad_size_overlap(size: int, overlap: int) -> None:
     with pytest.raises(ValidationError):

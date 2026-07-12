@@ -50,7 +50,7 @@ class ScoredChunk(BaseModel, frozen=True):
     score: float
 
 
-class ChunkingConfig(BaseModel, frozen=True):
+class ChunkingConfig(BaseModel, frozen=True, extra="forbid"):
     size: int = Field(ge=1, le=2000)
     overlap: int = Field(ge=0)
 
@@ -61,7 +61,7 @@ class ChunkingConfig(BaseModel, frozen=True):
         return self
 
 
-class RetrievalConfig(BaseModel, frozen=True):
+class RetrievalConfig(BaseModel, frozen=True, extra="forbid"):
     top_k: int = Field(ge=1, le=50)
     # INERT in v1: hybrid_alpha and rerank_enabled are stored but no atom
     # implements hybrid search or reranking yet. The self-improvement loop must
@@ -70,26 +70,31 @@ class RetrievalConfig(BaseModel, frozen=True):
     rerank_enabled: bool
 
 
-class QueryConfig(BaseModel, frozen=True):
+class QueryConfig(BaseModel, frozen=True, extra="forbid"):
     # INERT in v1: the enabled branch of rewrite_query is only whitespace
     # normalization, not true LLM rewriting (see CLAUDE.md field notes).
     rewrite_enabled: bool
 
 
-class PromptConfig(BaseModel, frozen=True):
+class PromptConfig(BaseModel, frozen=True, extra="forbid"):
     system_blocks: tuple[SystemBlock, ...] = Field(min_length=1)
     answer_rules: tuple[Rule, ...] = ()
     refusal_rules: tuple[Rule, ...] = ()
 
 
-class GenerationConfig(BaseModel, frozen=True):
+class GenerationConfig(BaseModel, frozen=True, extra="forbid"):
     provider: ProviderName
     model: str = Field(min_length=1, max_length=100)
     temperature: float = Field(ge=0.0, le=1.0)
 
 
-class Harness(BaseModel, frozen=True):
-    """Everything the future self-improvement loop is allowed to touch — as data."""
+class Harness(BaseModel, frozen=True, extra="forbid"):
+    """Everything the future self-improvement loop is allowed to touch — as data.
+
+    extra="forbid" on the Harness and its five sections is the whitelist made
+    executable: unknown keys are validation errors, and the derived JSON Schema
+    (app/harness/harness.schema.json) inherits additionalProperties: false.
+    """
 
     chunking: ChunkingConfig
     retrieval: RetrievalConfig
