@@ -28,7 +28,9 @@ make dev               # web on :3000, api on :8000
 ```
 
 Open <http://localhost:3000> — the page renders live `/healthz` data through
-the generated typed client and should show `db: ok` and `redis: ok`.
+the generated typed client and should show `db: ok` and `redis: ok`. Visit
+`/workspaces` to create, rename, and delete workspaces (dev auth bypass —
+see below).
 
 ## Layout
 
@@ -51,6 +53,32 @@ the generated typed client and should show `db: ok` and `redis: ok`.
 | `make schema-gen` | Re-export OpenAPI spec and regenerate the TS client |
 | `make dev` | Databases + all dev servers |
 | `make verify` | ruff, mypy, eslint, tsc, pytest, vitest, next build — green or it didn't happen |
+
+## Auth and tenancy
+
+Identity is **Clerk**: the web app signs users in with Clerk components, the
+API verifies Clerk session JWTs (RS256 via the instance JWKS) and resolves a
+`CurrentUser (user_id, org_id, role)`. Users, organizations, and memberships
+are mirrored just-in-time into Postgres; workspaces belong to an organization
+and every query is org-scoped. Cross-tenant access to a workspace returns
+**404, not 403** — existence is never leaked across tenants.
+
+Two ways to run it:
+
+- **Keyless (default dev/CI):** set `FORGELOOP_DEV_AUTH_BYPASS=1` on the API
+  (see `.env.example`); it injects a fake identity (`user_dev`/`org_dev`/
+  `owner`, selectable via `X-Dev-User-Id`/`X-Dev-Org-Id`/`X-Dev-Role`
+  headers). The web app detects the missing Clerk key and runs the same UI
+  against the bypass. Refused when `FORGELOOP_ENV=production`.
+- **Real Clerk:** set `FORGELOOP_CLERK_ISSUER`,
+  `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, and `CLERK_SECRET_KEY` from your Clerk
+  instance and leave the bypass off.
+
+**The test-wall** (`apps/api/tests/test_wall.py` + `apps/api/app/wall.py`)
+introspects the live route table in CI: every route except `/healthz` and
+`/webhooks/*` must declare the auth dependency, and every workspace-scoped
+route is probed across two orgs and must 404 identically to a nonexistent
+workspace. An unprotected route fails the suite by construction.
 
 ## The kernel seal
 
