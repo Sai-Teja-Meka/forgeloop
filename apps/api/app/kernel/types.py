@@ -77,9 +77,11 @@ class QueryConfig(BaseModel, frozen=True, extra="forbid"):
 
 
 class PromptConfig(BaseModel, frozen=True, extra="forbid"):
-    system_blocks: tuple[SystemBlock, ...] = Field(min_length=1)
-    answer_rules: tuple[Rule, ...] = ()
-    refusal_rules: tuple[Rule, ...] = ()
+    # Block counts are capped alongside per-block lengths: without maxItems the
+    # whitelist would let a proposer grow the prompt without bound.
+    system_blocks: tuple[SystemBlock, ...] = Field(min_length=1, max_length=20)
+    answer_rules: tuple[Rule, ...] = Field(default=(), max_length=20)
+    refusal_rules: tuple[Rule, ...] = Field(default=(), max_length=20)
 
 
 class GenerationConfig(BaseModel, frozen=True, extra="forbid"):

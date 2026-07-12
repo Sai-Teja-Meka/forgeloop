@@ -82,6 +82,14 @@ def test_prompt_blocks_have_length_caps() -> None:
         PromptConfig(system_blocks=("",))
 
 
+def test_prompt_block_counts_are_capped() -> None:
+    """Per-block caps alone would still allow unbounded prompt growth."""
+    with pytest.raises(ValidationError):
+        PromptConfig(system_blocks=("block",) * 21)
+    with pytest.raises(ValidationError):
+        PromptConfig(system_blocks=("ok",), refusal_rules=("rule",) * 21)
+
+
 @pytest.mark.parametrize("top_k", [0, 51])
 def test_retrieval_top_k_is_bounded(top_k: int) -> None:
     with pytest.raises(ValidationError):
