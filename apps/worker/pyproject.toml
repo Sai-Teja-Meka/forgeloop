@@ -7,7 +7,11 @@ dependencies = [
     "arq>=0.26",
     "pydantic-settings>=2.7",
     "structlog>=24.4",
+    "forgeloop-api",
 ]
+
+[tool.uv.sources]
+forgeloop-api = { workspace = true }
 
 [dependency-groups]
 dev = [

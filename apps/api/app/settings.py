@@ -1,9 +1,15 @@
 """Application settings, loaded from environment variables with the FORGELOOP_ prefix."""
 
 from functools import lru_cache
+from pathlib import Path
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Temporary local alias; replaced by `from app.kernel.types import ProviderName`
+# once the kernel types land (app -> kernel imports are the allowed direction).
+ProviderName = Literal["anthropic", "groq", "gemini", "ollama"]
 
 
 class Settings(BaseSettings):
@@ -24,6 +30,20 @@ class Settings(BaseSettings):
 
     # Injects a fake user instead of verifying Clerk JWTs. Local/test only.
     dev_auth_bypass: bool = False
+
+    # --- RAG / LLM ---
+    # Global provider/model override; None means each workspace's mode template
+    # decides (all shipped templates default to ollama, so dev needs no keys).
+    llm_provider: ProviderName | None = None
+    llm_model: str | None = None
+    ollama_base_url: str = "http://localhost:11434"
+    anthropic_api_key: str | None = None
+    groq_api_key: str | None = None
+    gemini_api_key: str | None = None
+    # Local blob store root; relative paths resolve against the process cwd
+    # (apps/api for the API server, apps/worker for the worker — keep them on
+    # the same absolute path in multi-process setups via the env var).
+    blob_dir: Path = Path("var/blobs")
 
     @property
     def clerk_jwks_url(self) -> str | None:
