@@ -165,13 +165,17 @@ class InlineEnqueuer:
 
         from app.db import get_sessionmaker
         from app.ingest import run_ingest
+        from app.traces import TraceDraft, run_write_trace
 
         self.jobs.append((job, args))
-        assert job == "ingest_document", f"unexpected job {job!r}"
+        assert job in ("ingest_document", "write_trace"), f"unexpected job {job!r}"
         async with get_sessionmaker()() as session:
-            # A failed ingest records itself on the document row; like arq,
-            # the queue itself swallows the raised error.
+            # Failures record themselves (document status, loud logs); like
+            # arq, the queue itself swallows the raised error.
             with contextlib.suppress(Exception):
-                await run_ingest(
-                    uuid.UUID(args[0]), session=session, blob=self.blob, embedder=self.embedder
-                )
+                if job == "ingest_document":
+                    await run_ingest(
+                        uuid.UUID(args[0]), session=session, blob=self.blob, embedder=self.embedder
+                    )
+                else:
+                    await run_write_trace(TraceDraft.model_validate_json(args[0]), session)

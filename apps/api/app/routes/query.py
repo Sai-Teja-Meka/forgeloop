@@ -2,12 +2,12 @@
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.adapters.vector_search import PgVectorSearch
 from app.db import SessionDep
-from app.deps import EmbedderDep, ProviderFactoryDep
+from app.deps import EmbedderDep, EnqueuerDep, ProviderFactoryDep
 from app.harness.service import HarnessVersionNotFoundError, load_active_harness
 from app.kernel import answer_question
 from app.kernel.errors import ProviderError
@@ -15,6 +15,7 @@ from app.kernel.types import Harness
 from app.providers.factory import ProviderNotConfiguredError
 from app.settings import get_settings
 from app.tenancy import WorkspaceDep
+from app.traces import draft_from_result, enqueue_trace
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/query", tags=["query"])
 
@@ -85,6 +86,8 @@ async def query_workspace(
     session: SessionDep,
     embedder: EmbedderDep,
     provider_factory: ProviderFactoryDep,
+    enqueuer: EnqueuerDep,
+    background: BackgroundTasks,
 ) -> QueryOut:
     try:
         active, harness_version = await load_active_harness(session, workspace)
@@ -108,6 +111,14 @@ async def query_workspace(
         )
     except ProviderError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    # Fire-and-forget: runs AFTER the response is sent, so tracing can never
+    # add latency or break an answer (failures log loudly in enqueue_trace).
+    background.add_task(
+        enqueue_trace,
+        enqueuer,
+        draft_from_result(workspace, harness, harness_version, body.question, result),
+    )
 
     answer = result.cited.answer
     return QueryOut(

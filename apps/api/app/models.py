@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -37,6 +38,10 @@ DOCUMENT_STATUSES: tuple[DocumentStatus, ...] = ("pending", "processing", "ready
 HarnessCreator = Literal["user", "loop"]
 
 HARNESS_CREATORS: tuple[HarnessCreator, ...] = ("user", "loop")
+
+FeedbackRating = Literal["up", "down"]
+
+FEEDBACK_RATINGS: tuple[FeedbackRating, ...] = ("up", "down")
 
 
 class Base(DeclarativeBase):
@@ -145,6 +150,58 @@ class Document(Base):
     error: Mapped[str | None] = mapped_column(Text)
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Trace(Base):
+    """One structured, replayable record per query — the fuel of the future
+    self-improvement loop. References chunk ids, NEVER document text."""
+
+    __tablename__ = "traces"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    harness_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    mode: Mapped[str] = mapped_column(String(50), nullable=False)
+    raw_query: Mapped[str] = mapped_column(Text, nullable=False)
+    rewritten_query: Mapped[str] = mapped_column(Text, nullable=False)
+    # [{"chunk_id": uuid-str, "score": float}, ...] — ids and scores only.
+    retrieved: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    prompt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    # [{"marker": int, "chunk_id": uuid-str, "claim": answer-span}, ...]
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    tokens_in: Mapped[int] = mapped_column(Integer, nullable=False)
+    tokens_out: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_usd: Mapped[float] = mapped_column(Float, nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Indexed: retention cleanup and the traces page both scan by time.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+
+
+class TraceFeedback(Base):
+    """One feedback row per (trace, user); posting again upserts in place."""
+
+    __tablename__ = "trace_feedback"
+    __table_args__ = (CheckConstraint("rating IN ('up', 'down')", name="valid_rating"),)
+
+    trace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("traces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    rating: Mapped[str] = mapped_column(String(4), nullable=False)
+    correction: Mapped[str | None] = mapped_column(Text)
+    missed_source: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 

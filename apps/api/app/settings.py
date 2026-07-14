@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # the same absolute path in multi-process setups via the env var).
     blob_dir: Path = Path("var/blobs")
 
+    # Trace retention: the worker's daily cron deletes traces older than this.
+    trace_ttl_days: int = 90
+
     @property
     def clerk_jwks_url(self) -> str | None:
         if self.clerk_issuer is None:

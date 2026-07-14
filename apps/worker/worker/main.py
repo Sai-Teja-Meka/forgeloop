@@ -12,6 +12,8 @@ from typing import Any
 import structlog
 from app.db import get_engine
 from app.ingest import ingest_document
+from app.traces import cleanup_traces, write_trace
+from arq import cron
 from arq.connections import RedisSettings
 
 from worker.settings import get_settings
@@ -34,7 +36,10 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """arq worker configuration."""
 
-    functions = [health_check, ingest_document]
+    functions = [health_check, ingest_document, write_trace]
+    # Daily retention sweep (FORGELOOP_TRACE_TTL_DAYS); minute pinned off
+    # the hour so it never competes with other on-the-hour jobs.
+    cron_jobs = [cron(cleanup_traces, hour={4}, minute={17})]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_shutdown = on_shutdown
     # The first ingest may download the ~130 MB embedding model; be generous.
