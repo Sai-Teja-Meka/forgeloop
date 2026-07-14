@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.blob import BlobStore, LocalBlobStore
 from app.db import get_sessionmaker
+from app.harness.service import load_active_harness
 from app.kernel import chunk as kernel_chunk
 from app.kernel import embed as kernel_embed
 from app.kernel import parse as kernel_parse
@@ -21,7 +22,6 @@ from app.kernel.ports import Embedder
 from app.models import Chunk as ChunkRow
 from app.models import Document as DocumentRow
 from app.models import Workspace
-from app.modes import load_mode
 from app.settings import get_settings
 
 log = structlog.get_logger()
@@ -54,7 +54,9 @@ async def run_ingest(
         document.status = "processing"
         await session.commit()  # visible to status polls before the slow work starts
 
-        harness = load_mode(workspace.mode)
+        # The ACTIVE harness drives chunking — reading the mode template here
+        # would make chunking.* de-facto inert for the self-improvement loop.
+        harness, _ = await load_active_harness(session, workspace)
         data = await blob.get(document.blob_key)
         parsed = kernel_parse(data, document.filename)
         chunks = kernel_chunk(parsed, harness.chunking.size, harness.chunking.overlap)

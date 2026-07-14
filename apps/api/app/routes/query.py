@@ -8,10 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.adapters.vector_search import PgVectorSearch
 from app.db import SessionDep
 from app.deps import EmbedderDep, ProviderFactoryDep
+from app.harness.service import HarnessVersionNotFoundError, load_active_harness
 from app.kernel import answer_question
 from app.kernel.errors import ProviderError
 from app.kernel.types import Harness
-from app.modes import UnknownModeError, load_mode
 from app.providers.factory import ProviderNotConfiguredError
 from app.settings import get_settings
 from app.tenancy import WorkspaceDep
@@ -54,15 +54,17 @@ class QueryOut(BaseModel):
     answer: str
     provider: str
     model: str
+    # The harness version that produced this answer — response metadata so
+    # every answer is attributable to an exact, immutable configuration.
+    harness_version: int
     rewritten_query: str
     usage: UsageOut
     citations: list[CitationOut]
     chunks: list[RetrievedChunkOut]
 
 
-def _effective_harness(mode: str) -> Harness:
-    """The workspace's mode template, with optional global provider overrides."""
-    harness = load_mode(mode)
+def _apply_settings_overrides(harness: Harness) -> Harness:
+    """Optional global provider/model overrides from the environment."""
     settings = get_settings()
     updates: dict[str, str] = {}
     if settings.llm_provider is not None:
@@ -85,12 +87,10 @@ async def query_workspace(
     provider_factory: ProviderFactoryDep,
 ) -> QueryOut:
     try:
-        harness = _effective_harness(workspace.mode)
-    except UnknownModeError as exc:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"workspace mode {workspace.mode!r} has no template",
-        ) from exc
+        active, harness_version = await load_active_harness(session, workspace)
+    except HarnessVersionNotFoundError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    harness = _apply_settings_overrides(active)
 
     try:
         provider = provider_factory(harness.generation.provider)
@@ -114,6 +114,7 @@ async def query_workspace(
         answer=answer.text,
         provider=answer.provider,
         model=answer.model,
+        harness_version=harness_version,
         rewritten_query=result.rewritten_query,
         usage=UsageOut.model_validate(answer.usage),
         citations=[CitationOut.model_validate(c) for c in result.cited.citations],

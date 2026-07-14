@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi import FastAPI
 from sqlalchemy import select
 
@@ -17,6 +18,7 @@ from app.db import get_sessionmaker
 from app.kernel.errors import ProviderError
 from app.kernel.types import Answer, Prompt, ProviderName
 from app.models import Chunk, Organization, Workspace
+from app.modes import mode_template_yaml
 from app.settings import get_settings
 from tests.conftest import ClientFactory, RagFakes
 
@@ -88,6 +90,7 @@ async def test_citations_resolve_to_real_chunks(
     assert body["answer"] == rag.provider.reply
     assert body["provider"] == "ollama"
     assert body["model"] == "llama3.2"  # docs_qa template default
+    assert body["harness_version"] == 1  # stamped response metadata
     assert [c["marker"] for c in body["citations"]] == [1, 2]
 
     retrieved_ids = {c["chunk_id"] for c in body["chunks"]}
@@ -115,10 +118,13 @@ async def test_citations_resolve_to_real_chunks(
     assert retrieved_text not in prompt.system
 
 
-async def test_unknown_legacy_mode_is_422(rag: RagFakes, make_client: ClientFactory) -> None:
+async def test_workspace_without_a_seeded_harness_is_422(
+    rag: RagFakes, make_client: ClientFactory
+) -> None:
     org_id = _org()
     client = make_client(org_id)
-    # A legacy row whose mode has no template (bypasses the create validator).
+    # A row inserted around the API (no seed_harness_v1): its pointer defaults
+    # to 1 but no harness_versions row exists — the pre-Prompt-4 legacy shape.
     async with get_sessionmaker()() as session:
         session.add(Organization(id=org_id))
         workspace = Workspace(org_id=org_id, name="old", mode="ghost_mode")
@@ -128,7 +134,51 @@ async def test_unknown_legacy_mode_is_422(rag: RagFakes, make_client: ClientFact
 
     response = await client.post(f"/workspaces/{workspace_id}/query", json={"question": "hi"})
     assert response.status_code == 422
-    assert "ghost_mode" in response.json()["detail"]
+    assert "no harness version 1" in response.json()["detail"]
+
+
+async def test_rollback_restores_retrieval_behavior(
+    rag: RagFakes, make_client: ClientFactory
+) -> None:
+    """Prompt-4 acceptance: change top_k in a new version, observe the
+    retrieval count change, roll back, observe restoration — with the
+    responsible harness version stamped on every answer."""
+    client = make_client(_org())
+    workspace_id = await _create_workspace(client)
+    for name in ("aurora_station.md", "harbor_manual.txt", "orchid_catalog.csv"):
+        await _upload(client, workspace_id, name)
+
+    async def query() -> tuple[int, int]:
+        response = await client.post(
+            f"/workspaces/{workspace_id}/query", json={"question": "What is Aurora Station?"}
+        )
+        assert response.status_code == 200
+        body = response.json()
+        return len(body["chunks"]), body["harness_version"]
+
+    baseline_chunks, version = await query()
+    assert version == 1
+    assert baseline_chunks > 1, "docs_qa top_k=5 should retrieve several chunks"
+
+    crippled = yaml.safe_load(mode_template_yaml("docs_qa"))
+    crippled["retrieval"]["top_k"] = 1
+    created = await client.post(
+        f"/workspaces/{workspace_id}/harness",
+        json={"harness": crippled, "comment": "cripple retrieval"},
+    )
+    assert created.status_code == 201
+    activated = await client.post(
+        f"/workspaces/{workspace_id}/harness/activate", json={"version": 2}
+    )
+    assert activated.status_code == 200
+
+    assert await query() == (1, 2), "v2 must narrow retrieval to a single chunk"
+
+    rolled_back = await client.post(
+        f"/workspaces/{workspace_id}/harness/activate", json={"version": 1}
+    )
+    assert rolled_back.status_code == 200
+    assert await query() == (baseline_chunks, 1), "rollback must restore prior behavior"
 
 
 async def test_settings_override_swaps_generation_model(

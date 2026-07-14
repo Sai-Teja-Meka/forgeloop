@@ -7,10 +7,12 @@ import pytest
 from sqlalchemy import select
 
 from app.db import get_sessionmaker
+from app.harness.service import activate_version, create_version, seed_harness_v1
 from app.ingest import run_ingest
 from app.kernel import chunk as kernel_chunk
 from app.kernel import parse as kernel_parse
 from app.kernel.errors import ParseError
+from app.kernel.types import ChunkingConfig
 from app.models import Chunk, Document, Organization, Workspace
 from app.modes import load_mode
 from tests.fakes import FakeBlobStore, FakeEmbedder
@@ -27,6 +29,7 @@ async def _seed_document(blob: FakeBlobStore, data: bytes, filename: str) -> uui
         workspace = Workspace(org_id=org_id, name="ingest test", mode="docs_qa")
         session.add(workspace)
         await session.flush()
+        await seed_harness_v1(session, workspace)
         document = Document(
             workspace_id=workspace.id,
             filename=filename,
@@ -98,6 +101,54 @@ async def test_failure_marks_failed_records_error_and_reraises() -> None:
     assert document.status == "failed"
     assert document.error is not None and "UTF-8" in document.error
     assert chunk_rows == []
+
+
+async def test_ingest_chunks_with_the_active_harness_not_the_template() -> None:
+    """Chunking follows the ACTIVE harness version; otherwise chunking.* would
+    be de-facto inert for the self-improvement loop."""
+    blob = FakeBlobStore()
+    data = (CORPUS / "aurora_station.md").read_bytes()
+    document_id = await _seed_document(blob, data, "aurora_station.md")
+
+    async with get_sessionmaker()() as session:
+        document = (
+            (await session.execute(select(Document).where(Document.id == document_id)))
+            .scalars()
+            .one()
+        )
+        workspace = (
+            (
+                await session.execute(
+                    select(Workspace).where(Workspace.id == document.workspace_id)
+                )
+            )
+            .scalars()
+            .one()
+        )
+        template = load_mode("docs_qa")
+        assert template.chunking != ChunkingConfig(size=120, overlap=0)
+        v2 = template.model_copy(update={"chunking": ChunkingConfig(size=120, overlap=0)})
+        row = await create_version(session, workspace, v2, created_by="user", comment=None)
+        await activate_version(session, workspace, row.version)
+        await session.commit()
+
+    async with get_sessionmaker()() as session:
+        await run_ingest(document_id, session=session, blob=blob, embedder=FakeEmbedder())
+
+    async with get_sessionmaker()() as session:
+        hashes = (
+            (
+                await session.execute(
+                    select(Chunk.chunk_hash)
+                    .where(Chunk.document_id == document_id)
+                    .order_by(Chunk.ord)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    expected = kernel_chunk(kernel_parse(data, "aurora_station.md"), 120, 0)
+    assert list(hashes) == [c.hash for c in expected]
 
 
 async def test_missing_document_is_an_idempotent_noop() -> None:
