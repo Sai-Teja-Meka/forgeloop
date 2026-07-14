@@ -98,6 +98,12 @@ function WorkspaceRow({
           >
             Harness
           </Link>
+          <Link
+            href={`/workspaces/${workspace.id}/traces`}
+            className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+          >
+            Traces
+          </Link>
           <Button variant="outline" onClick={() => setEditing(true)}>
             Rename
           </Button>
