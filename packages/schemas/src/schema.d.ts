@@ -58,6 +58,101 @@ export interface paths {
         patch: operations["rename_workspace_workspaces__workspace_id__patch"];
         trace?: never;
     };
+    "/workspaces/{workspace_id}/harness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Active Harness */
+        get: operations["get_active_harness_workspaces__workspace_id__harness_get"];
+        put?: never;
+        /**
+         * Create Harness Version
+         * @description Append the next version (human path). Activation is a separate, explicit step.
+         */
+        post: operations["create_harness_version_workspaces__workspace_id__harness_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/harness/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get History */
+        get: operations["get_history_workspaces__workspace_id__harness_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/harness/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get One Version */
+        get: operations["get_one_version_workspaces__workspace_id__harness_versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/harness/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff Versions
+         * @description Key-level diff (never a text diff) between any two versions.
+         */
+        get: operations["diff_versions_workspaces__workspace_id__harness_diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/harness/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Harness Version
+         * @description Move the active pointer; pointing at an older version IS the rollback.
+         */
+        post: operations["activate_harness_version_workspaces__workspace_id__harness_activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/documents": {
         parameters: {
             query?: never;
@@ -119,6 +214,13 @@ export interface components {
             /** File */
             file: string;
         };
+        /** ChunkingConfig */
+        ChunkingConfig: {
+            /** Size */
+            size: number;
+            /** Overlap */
+            overlap: number;
+        };
         /** CitationOut */
         CitationOut: {
             /** Marker */
@@ -159,10 +261,116 @@ export interface components {
              */
             created_at: string;
         };
+        /** GenerationConfig */
+        GenerationConfig: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "groq" | "gemini" | "ollama";
+            /** Model */
+            model: string;
+            /** Temperature */
+            temperature: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Harness
+         * @description Everything the future self-improvement loop is allowed to touch — as data.
+         *
+         *     extra="forbid" on the Harness and its five sections is the whitelist made
+         *     executable: unknown keys are validation errors, and the derived JSON Schema
+         *     (app/harness/harness.schema.json) inherits additionalProperties: false.
+         */
+        Harness: {
+            chunking: components["schemas"]["ChunkingConfig"];
+            retrieval: components["schemas"]["RetrievalConfig"];
+            query: components["schemas"]["QueryConfig"];
+            prompt: components["schemas"]["PromptConfig"];
+            generation: components["schemas"]["GenerationConfig"];
+        };
+        /** HarnessActivate */
+        HarnessActivate: {
+            /** Version */
+            version: number;
+        };
+        /** HarnessChange */
+        HarnessChange: {
+            /** Key */
+            key: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "added" | "removed" | "changed";
+            from_value?: components["schemas"]["JsonValue"];
+            to_value?: components["schemas"]["JsonValue"];
+        };
+        /** HarnessDiffOut */
+        HarnessDiffOut: {
+            /** From Version */
+            from_version: number;
+            /** To Version */
+            to_version: number;
+            /** Changes */
+            changes: components["schemas"]["HarnessChange"][];
+        };
+        /** HarnessVersionCreate */
+        HarnessVersionCreate: {
+            harness: components["schemas"]["Harness"];
+            /** Comment */
+            comment?: string | null;
+        };
+        /** HarnessVersionDetailOut */
+        HarnessVersionDetailOut: {
+            /** Version */
+            version: number;
+            /**
+             * Created By
+             * @enum {string}
+             */
+            created_by: "user" | "loop";
+            /** Parent Version */
+            parent_version: number | null;
+            /** Comment */
+            comment: string | null;
+            /** Schema Valid */
+            schema_valid: boolean;
+            /** Active */
+            active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            harness: components["schemas"]["Harness"];
+        };
+        /** HarnessVersionOut */
+        HarnessVersionOut: {
+            /** Version */
+            version: number;
+            /**
+             * Created By
+             * @enum {string}
+             */
+            created_by: "user" | "loop";
+            /** Parent Version */
+            parent_version: number | null;
+            /** Comment */
+            comment: string | null;
+            /** Schema Valid */
+            schema_valid: boolean;
+            /** Active */
+            active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** HealthzResponse */
         HealthzResponse: {
@@ -184,6 +392,27 @@ export interface components {
              */
             redis: "ok" | "fail";
         };
+        JsonValue: unknown;
+        /** PromptConfig */
+        PromptConfig: {
+            /** System Blocks */
+            system_blocks: string[];
+            /**
+             * Answer Rules
+             * @default []
+             */
+            answer_rules: string[];
+            /**
+             * Refusal Rules
+             * @default []
+             */
+            refusal_rules: string[];
+        };
+        /** QueryConfig */
+        QueryConfig: {
+            /** Rewrite Enabled */
+            rewrite_enabled: boolean;
+        };
         /** QueryIn */
         QueryIn: {
             /** Question */
@@ -197,6 +426,8 @@ export interface components {
             provider: string;
             /** Model */
             model: string;
+            /** Harness Version */
+            harness_version: number;
             /** Rewritten Query */
             rewritten_query: string;
             usage: components["schemas"]["UsageOut"];
@@ -204,6 +435,15 @@ export interface components {
             citations: components["schemas"]["CitationOut"][];
             /** Chunks */
             chunks: components["schemas"]["RetrievedChunkOut"][];
+        };
+        /** RetrievalConfig */
+        RetrievalConfig: {
+            /** Top K */
+            top_k: number;
+            /** Hybrid Alpha */
+            hybrid_alpha: number;
+            /** Rerank Enabled */
+            rerank_enabled: boolean;
         };
         /** RetrievedChunkOut */
         RetrievedChunkOut: {
@@ -271,6 +511,8 @@ export interface components {
             name: string;
             /** Mode */
             mode: string;
+            /** Active Harness Version */
+            active_harness_version: number;
             /**
              * Created At
              * Format: date-time
@@ -446,6 +688,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_active_harness_workspaces__workspace_id__harness_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_harness_version_workspaces__workspace_id__harness_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_history_workspaces__workspace_id__harness_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_one_version_workspaces__workspace_id__harness_versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: number;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    diff_versions_workspaces__workspace_id__harness_diff_get: {
+        parameters: {
+            query: {
+                from_version: number;
+                to_version: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessDiffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_harness_version_workspaces__workspace_id__harness_activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessActivate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionDetailOut"];
                 };
             };
             /** @description Validation Error */

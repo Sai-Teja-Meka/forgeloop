@@ -240,6 +240,346 @@
         }
       }
     },
+    "/workspaces/{workspace_id}/harness": {
+      "get": {
+        "tags": [
+          "harness"
+        ],
+        "summary": "Get Active Harness",
+        "operationId": "get_active_harness_workspaces__workspace_id__harness_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessVersionDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "harness"
+        ],
+        "summary": "Create Harness Version",
+        "description": "Append the next version (human path). Activation is a separate, explicit step.",
+        "operationId": "create_harness_version_workspaces__workspace_id__harness_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessVersionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessVersionDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/harness/versions": {
+      "get": {
+        "tags": [
+          "harness"
+        ],
+        "summary": "Get History",
+        "operationId": "get_history_workspaces__workspace_id__harness_versions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HarnessVersionOut"
+                  },
+                  "title": "Response Get History Workspaces  Workspace Id  Harness Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/harness/versions/{version}": {
+      "get": {
+        "tags": [
+          "harness"
+        ],
+        "summary": "Get One Version",
+        "operationId": "get_one_version_workspaces__workspace_id__harness_versions__version__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessVersionDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/harness/diff": {
+      "get": {
+        "tags": [
+          "harness"
+        ],
+        "summary": "Diff Versions",
+        "description": "Key-level diff (never a text diff) between any two versions.",
+        "operationId": "diff_versions_workspaces__workspace_id__harness_diff_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "from_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "From Version"
+            }
+          },
+          {
+            "name": "to_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "To Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessDiffOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/harness/activate": {
+      "post": {
+        "tags": [
+          "harness"
+        ],
+        "summary": "Activate Harness Version",
+        "description": "Move the active pointer; pointing at an older version IS the rollback.",
+        "operationId": "activate_harness_version_workspaces__workspace_id__harness_activate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessActivate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessVersionDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace_id}/documents": {
       "post": {
         "tags": [
@@ -481,6 +821,28 @@
         ],
         "title": "Body_upload_document_workspaces__workspace_id__documents_post"
       },
+      "ChunkingConfig": {
+        "properties": {
+          "size": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 1.0,
+            "title": "Size"
+          },
+          "overlap": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Overlap"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "size",
+          "overlap"
+        ],
+        "title": "ChunkingConfig"
+      },
       "CitationOut": {
         "properties": {
           "marker": {
@@ -563,6 +925,40 @@
         ],
         "title": "DocumentOut"
       },
+      "GenerationConfig": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "groq",
+              "gemini",
+              "ollama"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "temperature": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Temperature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "temperature"
+        ],
+        "title": "GenerationConfig"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -575,6 +971,257 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Harness": {
+        "properties": {
+          "chunking": {
+            "$ref": "#/components/schemas/ChunkingConfig"
+          },
+          "retrieval": {
+            "$ref": "#/components/schemas/RetrievalConfig"
+          },
+          "query": {
+            "$ref": "#/components/schemas/QueryConfig"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/PromptConfig"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/GenerationConfig"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chunking",
+          "retrieval",
+          "query",
+          "prompt",
+          "generation"
+        ],
+        "title": "Harness",
+        "description": "Everything the future self-improvement loop is allowed to touch \u2014 as data.\n\nextra=\"forbid\" on the Harness and its five sections is the whitelist made\nexecutable: unknown keys are validation errors, and the derived JSON Schema\n(app/harness/harness.schema.json) inherits additionalProperties: false."
+      },
+      "HarnessActivate": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "HarnessActivate"
+      },
+      "HarnessChange": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Op"
+          },
+          "from_value": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "to_value": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "op"
+        ],
+        "title": "HarnessChange"
+      },
+      "HarnessDiffOut": {
+        "properties": {
+          "from_version": {
+            "type": "integer",
+            "title": "From Version"
+          },
+          "to_version": {
+            "type": "integer",
+            "title": "To Version"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_version",
+          "to_version",
+          "changes"
+        ],
+        "title": "HarnessDiffOut"
+      },
+      "HarnessVersionCreate": {
+        "properties": {
+          "harness": {
+            "$ref": "#/components/schemas/Harness"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "harness"
+        ],
+        "title": "HarnessVersionCreate"
+      },
+      "HarnessVersionDetailOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_by": {
+            "type": "string",
+            "enum": [
+              "user",
+              "loop"
+            ],
+            "title": "Created By"
+          },
+          "parent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Version"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "schema_valid": {
+            "type": "boolean",
+            "title": "Schema Valid"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "created_by",
+          "parent_version",
+          "comment",
+          "schema_valid",
+          "active",
+          "created_at",
+          "harness"
+        ],
+        "title": "HarnessVersionDetailOut"
+      },
+      "HarnessVersionOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_by": {
+            "type": "string",
+            "enum": [
+              "user",
+              "loop"
+            ],
+            "title": "Created By"
+          },
+          "parent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Version"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "schema_valid": {
+            "type": "boolean",
+            "title": "Schema Valid"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "created_by",
+          "parent_version",
+          "comment",
+          "schema_valid",
+          "active",
+          "created_at"
+        ],
+        "title": "HarnessVersionOut"
       },
       "HealthzResponse": {
         "properties": {
@@ -616,6 +1263,64 @@
         ],
         "title": "HealthzResponse"
       },
+      "JsonValue": {},
+      "PromptConfig": {
+        "properties": {
+          "system_blocks": {
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "System Blocks"
+          },
+          "answer_rules": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Answer Rules",
+            "default": []
+          },
+          "refusal_rules": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Refusal Rules",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "system_blocks"
+        ],
+        "title": "PromptConfig"
+      },
+      "QueryConfig": {
+        "properties": {
+          "rewrite_enabled": {
+            "type": "boolean",
+            "title": "Rewrite Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rewrite_enabled"
+        ],
+        "title": "QueryConfig"
+      },
       "QueryIn": {
         "properties": {
           "question": {
@@ -645,6 +1350,10 @@
             "type": "string",
             "title": "Model"
           },
+          "harness_version": {
+            "type": "integer",
+            "title": "Harness Version"
+          },
           "rewritten_query": {
             "type": "string",
             "title": "Rewritten Query"
@@ -672,12 +1381,41 @@
           "answer",
           "provider",
           "model",
+          "harness_version",
           "rewritten_query",
           "usage",
           "citations",
           "chunks"
         ],
         "title": "QueryOut"
+      },
+      "RetrievalConfig": {
+        "properties": {
+          "top_k": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Top K"
+          },
+          "hybrid_alpha": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Hybrid Alpha"
+          },
+          "rerank_enabled": {
+            "type": "boolean",
+            "title": "Rerank Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "top_k",
+          "hybrid_alpha",
+          "rerank_enabled"
+        ],
+        "title": "RetrievalConfig"
       },
       "RetrievedChunkOut": {
         "properties": {
@@ -823,6 +1561,10 @@
             "type": "string",
             "title": "Mode"
           },
+          "active_harness_version": {
+            "type": "integer",
+            "title": "Active Harness Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -835,6 +1577,7 @@
           "org_id",
           "name",
           "mode",
+          "active_harness_version",
           "created_at"
         ],
         "title": "WorkspaceOut"

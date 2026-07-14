@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { createApiClient, type components } from "@forgeloop/schemas";
 
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,12 @@ function WorkspaceRow({
               {new Date(workspace.created_at).toLocaleDateString()}
             </p>
           </div>
+          <Link
+            href={`/workspaces/${workspace.id}/harness`}
+            className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+          >
+            Harness
+          </Link>
           <Button variant="outline" onClick={() => setEditing(true)}>
             Rename
           </Button>
