@@ -36,9 +36,11 @@ see below).
 
 Document ingestion runs as an arq job: upload -> blob store -> parse ->
 chunk -> embed (fastembed, bge-small-en-v1.5) -> pgvector rows. Queries run
-the sealed-kernel pipeline using the workspace's mode template
-(`apps/api/app/modes/*.yaml` — all five default to local ollama, so no API
-keys are needed). Start the worker next to `make dev`:
+the sealed-kernel pipeline using the workspace's ACTIVE harness version
+(seeded at creation from its mode template, `apps/api/app/modes/*.yaml` —
+all five default to local ollama, so no API keys are needed); every answer
+carries `harness_version` in its metadata. Start the worker next to
+`make dev`:
 
 ```sh
 cd apps/worker && uv run arq worker.main.WorkerSettings
@@ -68,6 +70,31 @@ cd apps/api && uv pip install truststore && uv run python -c \
    from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
 ```
 
+## The harness (versioned, whitelisted)
+
+Everything the future self-improvement loop may touch lives in a
+per-workspace `harness` — data, never code. Versions are immutable rows in
+`harness_versions`; the workspace's `active_harness_version` pointer decides
+what the pipeline runs, and rollback is just pointing it at an older row.
+
+The whitelist is enforced from one source of truth: the kernel `Harness`
+type (`extra="forbid"`, bounds, length caps) validates every create request,
+and `apps/api/app/harness/harness.schema.json` is DERIVED from that type for
+external consumers. Never hand-edit the schema file — regenerate it with
+`make harness-schema` after changing the kernel type; a test fails CI
+whenever the two drift. Next to it,
+`apps/api/app/harness/harness.inert.json` machine-readably lists the knobs
+that are currently inert (globally, or conditionally — e.g. `temperature`
+when `provider == anthropic`); the Prompt-7 proposer must consult it before
+proposing changes.
+
+Endpoints (all under `/workspaces/{id}/harness`): `GET` active config,
+`GET /versions` history, `GET /versions/{n}` one snapshot, `GET /diff`
+key-level diff between two versions, `POST` create the next version
+(does not activate), `POST /activate` move the pointer. The web app's
+per-workspace **Harness** page shows the active config, history with
+one-click rollback, and a side-by-side diff viewer.
+
 ## Layout
 
 | Path | What it is |
@@ -77,6 +104,7 @@ cd apps/api && uv pip install truststore && uv run python -c \
 | `apps/api/app/selfharness` | The self-improvement loop — may never write into `kernel/` |
 | `apps/worker` | arq worker on Redis (uv workspace member; runs the api package's ingest job) |
 | `apps/api/app/modes` | The five ragai modes as YAML harnesses — data, not code |
+| `apps/api/app/harness` | Versioned harness: derived JSON Schema + inert-knob sidecar, ledger service, key-level diff |
 | `apps/web` | Next.js 15 App Router, TS strict, Tailwind, shadcn/ui |
 | `packages/schemas` | OpenAPI spec + generated TypeScript client — the only way web calls the API |
 
@@ -88,6 +116,7 @@ cd apps/api && uv pip install truststore && uv run python -c \
 | `make db-up` / `make db-down` | Start/stop dockerized Postgres + Redis |
 | `make db-migrate` | Apply Alembic migrations |
 | `make schema-gen` | Re-export OpenAPI spec and regenerate the TS client |
+| `make harness-schema` | Regenerate the derived harness JSON Schema from the kernel type |
 | `make dev` | Databases + all dev servers |
 | `make verify` | ruff, mypy, eslint, tsc, pytest, vitest, next build — green or it didn't happen |
 

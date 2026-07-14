@@ -23,6 +23,10 @@ db-migrate:
 schema-gen:
 	pnpm run schema-gen
 
+## harness-schema: regenerate the derived harness JSON Schema from the kernel Harness type
+harness-schema:
+	cd apps/api && uv run python scripts/gen_harness_schema.py
+
 ## dev: start databases and all app dev servers
 dev: db-up
 	pnpm turbo run dev

@@ -56,22 +56,17 @@ self-improvement loop can never modify.
   adapter omits it entirely (the API rejects sampling params on current Claude
   models), while groq/gemini/ollama send it live. A temperature proposal is a
   no-op for anthropic-backed workspaces.
-- Prompt 4 directives:
-  - Publish inert-knob metadata NEXT TO the harness JSON Schema as a
-    machine-readable sidecar — a list of inert keys with their conditions
-    (`query.rewrite_enabled`, `retrieval.rerank_enabled`,
-    `retrieval.hybrid_alpha` globally inert in v1; `generation.temperature`
-    inert when `provider == anthropic`) — so the Prompt 7 proposer consumes
-    it programmatically instead of relying on the code comments above.
-  - The JSON Schema has a single source of truth: derive it from the kernel
-    `Harness` type (`model_json_schema()`, then tighten — additionalProperties
-    false, numeric bounds, string length caps), commit the derived file, and
-    pin a test asserting regeneration matches the committed file
-    byte-for-byte. Schema drift must fail CI, not be discovered by the
-    Prompt 7 proposer.
-  - Migration 0004 must BACKFILL harness v1 for existing workspaces from each
-    workspace's mode template (dev-DB workspaces predate harnesses), not only
-    seed new workspaces at creation time.
+- Harness schema + inert sidecar (landed in Prompt 4): the kernel `Harness`
+  type is the single source of truth. `apps/api/app/harness/harness.schema.json`
+  is DERIVED from it (`make harness-schema`; never hand-edit — a test pins the
+  committed file to the derivation byte-for-byte, so drift fails CI). The
+  machine-readable inert-knob sidecar lives NEXT TO it at
+  `apps/api/app/harness/harness.inert.json` (rewrite/rerank/hybrid_alpha
+  globally inert in v1; `generation.temperature` inert when
+  `provider == anthropic`); the Prompt 7 proposer must consume the sidecar,
+  not code comments, and never propose changes to a key while its condition
+  holds. Harness version rows are immutable; activation/rollback is only a
+  move of `workspaces.active_harness_version`.
 
 ## Definition of done, for every task
 - All acceptance criteria in the task prompt demonstrably met
