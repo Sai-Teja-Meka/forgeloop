@@ -41,6 +41,39 @@ def iter_api_routes(app: FastAPI) -> Iterator[RouteInfo]:
                     yield RouteInfo(ctx.path, frozenset(ctx.methods), ctx.dependant)
 
 
+# ── Tenancy probe coverage ─────────────────────────────────────────────────
+# Routes carrying {workspace_id} are auto-probed cross-tenant by
+# tests/test_wall.py. Any other route slips past those probes, so it must be
+# registered here, naming the hand-written test that proves its tenancy story.
+# Unregistered unprobed routes fail CI; so do stale entries for routes that no
+# longer exist, and entries naming tests that don't. Same doctrine as the auth
+# wall: coverage by construction, not by convention.
+#
+# Note the asymmetry with the auth wall: webhooks skip user-JWT auth, but they
+# do NOT skip probe coverage — a future webhook route must register the test
+# proving its signature-auth + tenant-resolution story.
+MANUAL_TENANCY_TESTS: dict[str, str] = {
+    "GET /workspaces": "tests/test_workspaces.py::test_list_is_scoped_to_own_org",
+    "POST /workspaces": "tests/test_workspaces.py::test_list_is_scoped_to_own_org",
+    "POST /traces/{trace_id}/feedback": (
+        "tests/test_trace_feedback_api.py::test_feedback_on_a_foreign_trace_is_404"
+    ),
+}
+
+
+def find_unprobed_routes(app: FastAPI) -> list[str]:
+    """Return "METHOD /path" for every route the wall's cross-tenant
+    parametrization cannot reach (no {workspace_id} in the path). /healthz is
+    exempt — it serves no tenant data.
+    """
+    unprobed: list[str] = []
+    for route in iter_api_routes(app):
+        if route.path in EXEMPT_PATHS or "{workspace_id}" in route.path:
+            continue
+        unprobed.extend(f"{method} {route.path}" for method in sorted(route.methods))
+    return sorted(unprobed)
+
+
 def _declares_auth(dependant: Dependant) -> bool:
     if dependant.call is require_user:
         return True
