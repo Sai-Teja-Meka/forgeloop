@@ -1,24 +1,42 @@
 {
-  "$comment": "Machine-readable inert-knob metadata for harness.schema.json. The self-improvement proposer (Prompt 7) MUST load this file and never propose a change to a key while its inert_when condition holds — proposals against inert keys waste validation-arena runs measuring no-ops. Hand-maintained; test_harness_schema.py proves every key resolves into the derived schema.",
+  "$comment": "Machine-readable inert-knob metadata for harness.schema.json. The self-improvement proposer (Prompt 7) MUST load this file and (a) never propose a change to an inert_keys entry while its inert_when condition holds, and (b) exclude every key with applies_at == 'ingest' until the validation arena supports shadow re-ingestion of the corpus under a candidate harness — ingest-time keys are temporally inert for an arena that only replays queries against an already-ingested corpus. Hand-maintained; test_harness_schema.py proves applies_at covers exactly the schema's leaf keys and every entry resolves into the derived schema.",
   "schema": "harness.schema.json",
+  "applies_at": {
+    "chunking.size": "ingest",
+    "chunking.overlap": "ingest",
+    "retrieval.top_k": "query",
+    "retrieval.hybrid_alpha": "query",
+    "retrieval.rerank_enabled": "query",
+    "query.rewrite_enabled": "query",
+    "prompt.system_blocks": "query",
+    "prompt.answer_rules": "query",
+    "prompt.refusal_rules": "query",
+    "generation.provider": "query",
+    "generation.model": "query",
+    "generation.temperature": "query"
+  },
   "inert_keys": [
     {
       "key": "query.rewrite_enabled",
+      "applies_at": "query",
       "inert_when": "always",
       "reason": "the enabled branch of rewrite_query only normalizes whitespace; no real LLM rewrite exists in v1"
     },
     {
       "key": "retrieval.rerank_enabled",
+      "applies_at": "query",
       "inert_when": "always",
       "reason": "stored but unused: no reranking atom exists in v1"
     },
     {
       "key": "retrieval.hybrid_alpha",
+      "applies_at": "query",
       "inert_when": "always",
       "reason": "stored but unused: retrieval is pure cosine similarity; no hybrid-search atom exists in v1"
     },
     {
       "key": "generation.temperature",
+      "applies_at": "query",
       "inert_when": {
         "key": "generation.provider",
         "equals": "anthropic"

@@ -15,7 +15,7 @@ to a key while its condition holds.
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -62,6 +62,9 @@ def write_harness_schema() -> None:
     SCHEMA_PATH.write_text(render_harness_schema(), encoding="utf-8", newline="\n")
 
 
+AppliesAt = Literal["ingest", "query"]
+
+
 class InertCondition(BaseModel, frozen=True, extra="forbid"):
     """`key == equals` — while true, the knob it guards is inert."""
 
@@ -73,14 +76,21 @@ class InertKnob(BaseModel, frozen=True, extra="forbid"):
     """One schema key the proposer must not touch while `inert_when` holds."""
 
     key: str
+    applies_at: AppliesAt
     # "always" for globally inert keys, or the condition under which the key
     # has no effect (e.g. temperature when provider == anthropic).
-    inert_when: InertCondition | str
+    inert_when: InertCondition | Literal["always"]
     reason: str
 
 
 class InertKnobs(BaseModel, frozen=True, extra="forbid"):
     schema_file: str = Field(alias="schema")
+    # Exhaustive over the schema's leaf keys. "ingest"-time keys (chunking.*)
+    # are temporally inert for a query-replay arena: it re-runs queries
+    # against an already-ingested corpus, so it can never observe their
+    # effect. The proposer must exclude them until the arena supports shadow
+    # re-ingestion under a candidate harness.
+    applies_at: dict[str, AppliesAt]
     inert_keys: tuple[InertKnob, ...]
 
 
@@ -88,6 +98,24 @@ def load_inert_knobs() -> InertKnobs:
     raw = json.loads(INERT_KNOBS_PATH.read_text(encoding="utf-8"))
     raw.pop("$comment", None)
     return InertKnobs.model_validate(raw)
+
+
+def schema_leaf_keys(schema: dict[str, Any]) -> set[str]:
+    """Every dotted leaf key the schema whitelists (e.g. "retrieval.top_k")."""
+
+    def walk(node: dict[str, Any], prefix: str, defs: dict[str, Any]) -> set[str]:
+        while "$ref" in node:
+            node = defs[node["$ref"].removeprefix("#/$defs/")]
+        properties: dict[str, Any] = node.get("properties", {})
+        if not properties:
+            return {prefix}
+        keys: set[str] = set()
+        for name, child in properties.items():
+            path = f"{prefix}.{name}" if prefix else name
+            keys |= walk(child, path, defs)
+        return keys
+
+    return walk(schema, "", schema.get("$defs", {}))
 
 
 def resolve_key(schema: dict[str, Any], dotted_key: str) -> dict[str, Any]:

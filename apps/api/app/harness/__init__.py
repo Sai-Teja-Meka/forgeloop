@@ -14,6 +14,7 @@ from app.harness.schema import (
     load_inert_knobs,
     render_harness_schema,
     resolve_key,
+    schema_leaf_keys,
 )
 
 __all__ = [
@@ -23,4 +24,5 @@ __all__ = [
     "load_inert_knobs",
     "render_harness_schema",
     "resolve_key",
+    "schema_leaf_keys",
 ]

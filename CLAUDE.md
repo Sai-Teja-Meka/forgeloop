@@ -67,6 +67,12 @@ self-improvement loop can never modify.
   not code comments, and never propose changes to a key while its condition
   holds. Harness version rows are immutable; activation/rollback is only a
   move of `workspaces.active_harness_version`.
+- Temporally inert (ingest-time) keys: `chunking.*` applies at INGEST time,
+  so a validation arena that replays queries against an already-ingested
+  corpus can never observe chunking changes. The sidecar classifies every
+  schema leaf key with `applies_at: ingest|query`; the Prompt 7 proposer
+  must EXCLUDE `applies_at == "ingest"` keys until the arena supports shadow
+  re-ingestion of the corpus under a candidate harness.
 
 ## Definition of done, for every task
 - All acceptance criteria in the task prompt demonstrably met

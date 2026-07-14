@@ -16,6 +16,7 @@ from app.harness import (
     load_inert_knobs,
     render_harness_schema,
     resolve_key,
+    schema_leaf_keys,
 )
 from app.harness.schema import InertCondition
 
@@ -89,6 +90,29 @@ def test_sidecar_lists_exactly_the_v1_inert_knobs() -> None:
             key="generation.provider", equals="anthropic"
         ),
     }
+
+
+def test_applies_at_covers_exactly_the_schema_leaf_keys() -> None:
+    """Every whitelisted key must be classified ingest-time or query-time;
+    adding a key to the kernel Harness forces classifying it here."""
+    knobs = load_inert_knobs()
+    assert set(knobs.applies_at) == schema_leaf_keys(_committed_schema())
+
+
+def test_chunking_keys_are_ingest_time_everything_else_query_time() -> None:
+    """chunking.* is temporally inert for a query-replay arena: it applies at
+    ingest, so replaying queries against an already-ingested corpus can never
+    observe a chunking change. The proposer must exclude ingest-time keys
+    until the arena supports shadow re-ingestion."""
+    knobs = load_inert_knobs()
+    ingest_keys = {key for key, when in knobs.applies_at.items() if when == "ingest"}
+    assert ingest_keys == {"chunking.size", "chunking.overlap"}
+
+
+def test_inert_entries_agree_with_the_applies_at_map() -> None:
+    knobs = load_inert_knobs()
+    for knob in knobs.inert_keys:
+        assert knob.applies_at == knobs.applies_at[knob.key], knob.key
 
 
 def test_sidecar_keys_resolve_into_the_schema() -> None:
