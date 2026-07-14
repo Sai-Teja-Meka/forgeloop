@@ -9,6 +9,7 @@ from app.routes.documents import router as documents_router
 from app.routes.harness import router as harness_router
 from app.routes.healthz import router as healthz_router
 from app.routes.query import router as query_router
+from app.routes.traces import router as traces_router
 from app.routes.workspaces import router as workspaces_router
 from app.settings import get_settings
 
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     app.include_router(harness_router)
     app.include_router(documents_router)
     app.include_router(query_router)
+    app.include_router(traces_router)
     return app
 
 
