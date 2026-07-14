@@ -11,10 +11,13 @@ __pycache__/
 
 # js
 .next/
+.next-verify/
 .turbo/
 dist/
 *.tsbuildinfo
-next-env.d.ts.bak
+# next build/dev regenerates this pointing at the configured distDir, so a
+# tracked copy would flip-flop between dev (.next) and verify (.next-verify)
+next-env.d.ts*
 
 # env & secrets — examples stay tracked
 .env

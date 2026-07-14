@@ -32,5 +32,7 @@ dev: db-up
 	pnpm turbo run dev
 
 ## verify: the done-word — lint, typecheck, tests, builds. Green or it didn't happen.
+## NEXT_DIST_DIR keeps verify's next build out of .next so a running dev server
+## can never corrupt it (or be corrupted by it).
 verify:
-	pnpm turbo run lint typecheck test build
+	NEXT_DIST_DIR=.next-verify pnpm turbo run lint typecheck test build

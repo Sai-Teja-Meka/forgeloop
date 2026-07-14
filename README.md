@@ -137,7 +137,7 @@ Retention: the worker's daily cron deletes traces older than
 | `make schema-gen` | Re-export OpenAPI spec and regenerate the TS client |
 | `make harness-schema` | Regenerate the derived harness JSON Schema from the kernel type |
 | `make dev` | Databases + all dev servers |
-| `make verify` | ruff, mypy, eslint, tsc, pytest, vitest, next build — green or it didn't happen |
+| `make verify` | ruff, mypy, eslint, tsc, pytest, vitest, next build — green or it didn't happen. Builds web into `.next-verify`, so it is safe to run beside a live dev server |
 
 ## Auth and tenancy
 

@@ -4,13 +4,20 @@
     "lint": {},
     "typecheck": {},
     "web#typecheck": {
-      "dependsOn": ["build"]
+      "dependsOn": ["build"],
+      "env": ["NEXT_DIST_DIR"]
     },
     "test": {},
     "build": {
       "dependsOn": ["^build"],
-      "env": ["NEXT_PUBLIC_API_URL"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "env": ["NEXT_PUBLIC_API_URL", "NEXT_DIST_DIR"],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        ".next-verify/**",
+        "!.next-verify/cache/**",
+        "dist/**"
+      ]
     },
     "dev": {
       "cache": false,
