@@ -67,6 +67,14 @@ self-improvement loop can never modify.
   not code comments, and never propose changes to a key while its condition
   holds. Harness version rows are immutable; activation/rollback is only a
   move of `workspaces.active_harness_version`.
+- Trace rows are EPHEMERAL by policy (env-configurable retention TTL, daily
+  sweep — landed in Prompt 5). Any long-lived object must SNAPSHOT what it
+  needs from a trace, never reference it: golden items copy question/answer
+  content (already the design), and Prompt 7 `weakness_reports` must embed
+  exemplar query text/summaries alongside `exemplar_trace_ids` — a report
+  that stores only trace ids dangles after the retention sweep. Treat trace
+  ids in long-lived rows as breadcrumbs for debugging, never as data
+  dependencies.
 - Temporally inert (ingest-time) keys: `chunking.*` applies at INGEST time,
   so a validation arena that replays queries against an already-ingested
   corpus can never observe chunking changes. The sidecar classifies every
