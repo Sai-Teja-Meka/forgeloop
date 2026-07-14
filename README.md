@@ -95,6 +95,24 @@ key-level diff between two versions, `POST` create the next version
 per-workspace **Harness** page shows the active config, history with
 one-click rollback, and a side-by-side diff viewer.
 
+## The trace ledger
+
+Every query leaves a structured, replayable trace: harness version, mode,
+raw/rewritten query, retrieved chunk ids + scores, prompt hash, answer,
+citations, and provider accounting. Traces reference chunk ids and NEVER
+copy document text. Writing is fire-and-forget — the row is enqueued into
+arq after the response is sent, so tracing can never slow or break an
+answer; a dead queue only costs the trace and logs loudly.
+
+Feedback: `POST /traces/{id}/feedback` with `{rating: up|down, correction?,
+missed_source?}` — one row per trace per user, upserted. Read traces via
+`GET /workspaces/{id}/traces` (filter by `rating`, `harness_version`,
+`since`/`until`) and `GET /workspaces/{id}/traces/{trace_id}`; the web app's
+**Traces** page shows the filterable list with a full-record drawer.
+
+Retention: the worker's daily cron deletes traces older than
+`FORGELOOP_TRACE_TTL_DAYS` (default 90).
+
 ## Layout
 
 | Path | What it is |
@@ -105,6 +123,7 @@ one-click rollback, and a side-by-side diff viewer.
 | `apps/worker` | arq worker on Redis (uv workspace member; runs the api package's ingest job) |
 | `apps/api/app/modes` | The five ragai modes as YAML harnesses — data, not code |
 | `apps/api/app/harness` | Versioned harness: derived JSON Schema + inert-knob sidecar, ledger service, key-level diff |
+| `apps/api/app/traces.py` | Trace ledger: async post-response writes + TTL cleanup |
 | `apps/web` | Next.js 15 App Router, TS strict, Tailwind, shadcn/ui |
 | `packages/schemas` | OpenAPI spec + generated TypeScript client — the only way web calls the API |
 
