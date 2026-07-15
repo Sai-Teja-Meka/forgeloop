@@ -46,17 +46,13 @@ async def seed_harness_v1(session: AsyncSession, workspace: Workspace) -> Harnes
     return row
 
 
-async def get_version(
-    session: AsyncSession, workspace: Workspace, version: int
-) -> HarnessVersion:
+async def get_version(session: AsyncSession, workspace: Workspace, version: int) -> HarnessVersion:
     stmt = select(HarnessVersion).where(
         HarnessVersion.workspace_id == workspace.id, HarnessVersion.version == version
     )
     row = (await session.execute(stmt)).scalar_one_or_none()
     if row is None:
-        raise HarnessVersionNotFoundError(
-            f"workspace has no harness version {version}"
-        )
+        raise HarnessVersionNotFoundError(f"workspace has no harness version {version}")
     return row
 
 
@@ -64,17 +60,32 @@ async def get_active(session: AsyncSession, workspace: Workspace) -> HarnessVers
     return await get_version(session, workspace, workspace.active_harness_version)
 
 
-async def load_active_harness(
-    session: AsyncSession, workspace: Workspace
-) -> tuple[Harness, int]:
+async def load_active_harness(session: AsyncSession, workspace: Workspace) -> tuple[Harness, int]:
     """The parsed harness the pipeline must run, plus its version number."""
     row = await get_active(session, workspace)
     return parse_harness(row.yaml), row.version
 
 
-async def list_versions(
-    session: AsyncSession, workspace: Workspace
-) -> list[HarnessVersion]:
+def apply_settings_overrides(harness: Harness) -> Harness:
+    """Optional global provider/model overrides from the environment.
+
+    Shared by the query route and the evaluator so evaluation always measures
+    the configuration real queries actually run under.
+    """
+    from app.settings import get_settings
+
+    settings = get_settings()
+    updates: dict[str, str] = {}
+    if settings.llm_provider is not None:
+        updates["provider"] = settings.llm_provider
+    if settings.llm_model is not None:
+        updates["model"] = settings.llm_model
+    if not updates:
+        return harness
+    return harness.model_copy(update={"generation": harness.generation.model_copy(update=updates)})
+
+
+async def list_versions(session: AsyncSession, workspace: Workspace) -> list[HarnessVersion]:
     stmt = (
         select(HarnessVersion)
         .where(HarnessVersion.workspace_id == workspace.id)

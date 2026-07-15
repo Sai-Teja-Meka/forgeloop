@@ -89,21 +89,25 @@ class RagFakes:
     embedder: FakeEmbedder
     queue: InlineEnqueuer
     provider: FakeProvider
+    judge: FakeProvider
 
 
 @pytest.fixture
 def rag(bypass_app: FastAPI) -> RagFakes:
-    """Override blob/embedder/queue/provider deps with deterministic fakes.
+    """Override blob/embedder/queue/provider/judge deps with deterministic fakes.
 
     The queue runs ingest jobs inline on the session event loop (no live arq
-    worker); the provider echoes `provider.reply`, which tests may set.
+    worker); the provider echoes `provider.reply`, which tests may set; the
+    judge returns a fixed JSON verdict (score 0.9) unless a test changes it.
     """
     blob = FakeBlobStore()
     embedder = FakeEmbedder()
     queue = InlineEnqueuer(blob, embedder)
     provider = FakeProvider()
+    judge = FakeProvider(reply='{"score": 0.9, "reasons": ["grounded"]}')
     bypass_app.dependency_overrides[deps.get_blob_store] = lambda: blob
     bypass_app.dependency_overrides[deps.get_embedder] = lambda: embedder
     bypass_app.dependency_overrides[deps.get_enqueuer] = lambda: queue
-    bypass_app.dependency_overrides[deps.get_provider_factory] = lambda: (lambda name: provider)
-    return RagFakes(blob=blob, embedder=embedder, queue=queue, provider=provider)
+    bypass_app.dependency_overrides[deps.get_provider_factory] = lambda: lambda name: provider
+    bypass_app.dependency_overrides[deps.get_judge] = lambda: judge
+    return RagFakes(blob=blob, embedder=embedder, queue=queue, provider=provider, judge=judge)

@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from app.kernel import (
+    Answer,
     Citation,
     CitedAnswer,
     EvaluatorConfig,
@@ -18,6 +19,7 @@ from app.kernel import (
     IncomparableReportsError,
     JudgeParseError,
     QueryResult,
+    Usage,
     assert_comparable,
     deterministic_checks,
     evaluate_golden_set,
@@ -66,17 +68,17 @@ def make_result(
         )
     result = QueryResult(
         cited=CitedAnswer(
-            answer={
-                "text": answer_text,
-                "provider": "ollama",
-                "model": "llama3.2",
-                "usage": {
-                    "input_tokens": 10,
-                    "output_tokens": 20,
-                    "cost_usd": cost_usd,
-                    "latency_ms": latency_ms,
-                },
-            },
+            answer=Answer(
+                text=answer_text,
+                provider="ollama",
+                model="llama3.2",
+                usage=Usage(
+                    input_tokens=10,
+                    output_tokens=20,
+                    cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                ),
+            ),
             citations=citations,
         ),
         chunks=(chunk,),

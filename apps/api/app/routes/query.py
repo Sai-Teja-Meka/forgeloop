@@ -8,12 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.adapters.vector_search import PgVectorSearch
 from app.db import SessionDep
 from app.deps import EmbedderDep, EnqueuerDep, ProviderFactoryDep
-from app.harness.service import HarnessVersionNotFoundError, load_active_harness
+from app.harness.service import (
+    HarnessVersionNotFoundError,
+    apply_settings_overrides,
+    load_active_harness,
+)
 from app.kernel import answer_question
 from app.kernel.errors import ProviderError
-from app.kernel.types import Harness
 from app.providers.factory import ProviderNotConfiguredError
-from app.settings import get_settings
 from app.tenancy import WorkspaceDep
 from app.traces import draft_from_result, enqueue_trace
 
@@ -64,21 +66,6 @@ class QueryOut(BaseModel):
     chunks: list[RetrievedChunkOut]
 
 
-def _apply_settings_overrides(harness: Harness) -> Harness:
-    """Optional global provider/model overrides from the environment."""
-    settings = get_settings()
-    updates: dict[str, str] = {}
-    if settings.llm_provider is not None:
-        updates["provider"] = settings.llm_provider
-    if settings.llm_model is not None:
-        updates["model"] = settings.llm_model
-    if not updates:
-        return harness
-    return harness.model_copy(
-        update={"generation": harness.generation.model_copy(update=updates)}
-    )
-
-
 @router.post("")
 async def query_workspace(
     body: QueryIn,
@@ -93,7 +80,7 @@ async def query_workspace(
         active, harness_version = await load_active_harness(session, workspace)
     except HarnessVersionNotFoundError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
-    harness = _apply_settings_overrides(active)
+    harness = apply_settings_overrides(active)
 
     try:
         provider = provider_factory(harness.generation.provider)

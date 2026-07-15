@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     # Trace retention: the worker's daily cron deletes traces older than this.
     trace_ttl_days: int = 90
 
+    # The evaluator's judge. Both values feed evaluator_config_hash, so
+    # changing either makes new reports incomparable with old ones — that is
+    # the point, not a bug. Defaults keep dev free and local.
+    judge_provider: ProviderName = "ollama"
+    judge_model: str = "llama3.2"
+
     @property
     def clerk_jwks_url(self) -> str | None:
         if self.clerk_issuer is None:

@@ -42,7 +42,14 @@ def get_provider_factory() -> ProviderFactory:
     return factory
 
 
+def get_judge() -> ChatProvider:
+    """The evaluator's judge provider. A separate dependency from the pipeline
+    provider factory so tests (and later, config) can vary them independently."""
+    return create_provider(get_settings().judge_provider, get_settings())
+
+
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 BlobStoreDep = Annotated[BlobStore, Depends(get_blob_store)]
 EnqueuerDep = Annotated[Enqueuer, Depends(get_enqueuer)]
 ProviderFactoryDep = Annotated[ProviderFactory, Depends(get_provider_factory)]
+JudgeDep = Annotated[ChatProvider, Depends(get_judge)]
