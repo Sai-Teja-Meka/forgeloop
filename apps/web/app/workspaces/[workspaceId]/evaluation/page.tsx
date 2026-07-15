@@ -63,11 +63,11 @@ function GoldenItemRow({
         </p>
       </div>
       {item.status === "pending_review" && (
-        <Button size="sm" variant="outline" onClick={() => onConfirm(item.id)}>
+        <Button variant="outline" className="h-8 px-2 text-xs" onClick={() => onConfirm(item.id)}>
           Confirm
         </Button>
       )}
-      <Button size="sm" variant="ghost" onClick={() => onDelete(item.id)}>
+      <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => onDelete(item.id)}>
         Delete
       </Button>
     </li>
