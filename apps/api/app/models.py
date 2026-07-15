@@ -51,6 +51,41 @@ GoldenStatus = Literal["pending_review", "active"]
 
 GOLDEN_STATUSES: tuple[GoldenStatus, ...] = ("pending_review", "active")
 
+WeaknessKind = Literal["retrieval_miss", "wrong_answer", "uncited_answer", "thumbs_down"]
+
+WEAKNESS_KINDS: tuple[WeaknessKind, ...] = (
+    "retrieval_miss",
+    "wrong_answer",
+    "uncited_answer",
+    "thumbs_down",
+)
+
+ProposalStatus = Literal["proposed", "promoted", "rejected"]
+
+PROPOSAL_STATUSES: tuple[ProposalStatus, ...] = ("proposed", "promoted", "rejected")
+
+LoopRunStatus = Literal[
+    "pending",
+    "running",
+    "no_weakness",
+    "no_proposal",
+    "promoted",
+    "rejected",
+    "aborted",
+    "error",
+]
+
+LOOP_RUN_STATUSES: tuple[LoopRunStatus, ...] = (
+    "pending",
+    "running",
+    "no_weakness",
+    "no_proposal",
+    "promoted",
+    "rejected",
+    "aborted",
+    "error",
+)
+
 
 class Base(DeclarativeBase):
     pass
@@ -283,6 +318,107 @@ class EvalReport(Base):
     items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class WeaknessReport(Base):
+    """One mined weakness of the ACTIVE harness. exemplars SNAPSHOT everything
+    they need from their source traces (query text, answer summary, prompt
+    hash, feedback) — traces are ephemeral, so the trace ids inside exemplars
+    are debugging breadcrumbs, never data dependencies."""
+
+    __tablename__ = "weakness_reports"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('retrieval_miss', 'wrong_answer', 'uncited_answer', 'thumbs_down')",
+            name="valid_kind",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # The harness version the mined traces ran under (the incumbent at mine time).
+    harness_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    # [{trace_id, query_text, answer_summary, prompt_hash, rating, correction,
+    #   missed_source}, ...] — full snapshots per the field-note doctrine.
+    exemplars: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class HarnessProposal(Base):
+    """One candidate harness mutation, born from a weakness report and bounded
+    by the schema whitelist + inert sidecar. candidate_yaml snapshots the full
+    proposed harness so the proposal survives its inputs."""
+
+    __tablename__ = "harness_proposals"
+    __table_args__ = (
+        CheckConstraint("status IN ('proposed', 'promoted', 'rejected')", name="valid_status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    weakness_report_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("weakness_reports.id", ondelete="SET NULL")
+    )
+    base_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    # [{"key": dotted-key, "before": json, "after": json}, ...]
+    changes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    candidate_yaml: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="proposed")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class LoopRun(Base):
+    """One end-to-end pass of the self-improvement loop: mine -> propose ->
+    arena -> gate. verdict embeds the kernel GateDecision verbatim; statuses
+    walk pending -> running -> one terminal state."""
+
+    __tablename__ = "loop_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'no_weakness', 'no_proposal', 'promoted', "
+            "'rejected', 'aborted', 'error')",
+            name="valid_status",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    incumbent_version: Mapped[int | None] = mapped_column(Integer)
+    # Set only on promotion: the harness version the loop created and activated.
+    promoted_version: Mapped[int | None] = mapped_column(Integer)
+    weakness_report_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("weakness_reports.id", ondelete="SET NULL")
+    )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("harness_proposals.id", ondelete="SET NULL")
+    )
+    evaluator_config_hash: Mapped[str | None] = mapped_column(String(64))
+    # The kernel GateDecision, dumped verbatim (reasons, p_value, budgets...).
+    verdict: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
 
