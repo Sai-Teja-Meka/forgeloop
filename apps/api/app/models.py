@@ -43,6 +43,14 @@ FeedbackRating = Literal["up", "down"]
 
 FEEDBACK_RATINGS: tuple[FeedbackRating, ...] = ("up", "down")
 
+GoldenOrigin = Literal["manual", "canonized_up", "regression_down"]
+
+GOLDEN_ORIGINS: tuple[GoldenOrigin, ...] = ("manual", "canonized_up", "regression_down")
+
+GoldenStatus = Literal["pending_review", "active"]
+
+GOLDEN_STATUSES: tuple[GoldenStatus, ...] = ("pending_review", "active")
+
 
 class Base(DeclarativeBase):
     pass
@@ -202,6 +210,78 @@ class TraceFeedback(Base):
     correction: Mapped[str | None] = mapped_column(Text)
     missed_source: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GoldenItem(Base):
+    """One golden evaluation case. SNAPSHOTS everything it needs from its source
+    trace (traces are ephemeral — see CLAUDE.md field notes); source_trace_id is
+    a debugging breadcrumb that nulls out when the retention sweep runs."""
+
+    __tablename__ = "golden_items"
+    __table_args__ = (
+        CheckConstraint(
+            "origin IN ('manual', 'canonized_up', 'regression_down')", name="valid_origin"
+        ),
+        CheckConstraint("status IN ('pending_review', 'active')", name="valid_status"),
+        # One canonized item and one regression draft per trace, at most.
+        # NULL source_trace_id rows (manual items) never collide.
+        UniqueConstraint("source_trace_id", "origin", name="uq_golden_items_trace_origin"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    # list[str]: statements the answer must entail (lexical+fuzzy checked).
+    expected_facts: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=sqltext("'[]'::jsonb")
+    )
+    # list[uuid-str]: documents the answer must cite from.
+    required_citation_doc_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=sqltext("'[]'::jsonb")
+    )
+    # list[str]: statements the answer must NOT contain.
+    forbidden_claims: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=sqltext("'[]'::jsonb")
+    )
+    origin: Mapped[str] = mapped_column(String(20), nullable=False)
+    # canon items are the zero-regression set for the future promotion gate.
+    canon: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # regression_down drafts land as pending_review; a human confirms to active.
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    source_trace_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("traces.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class EvalReport(Base):
+    """One stored evaluation run. items embeds full per-item results (question
+    text included — snapshot doctrine); evaluator_config_hash makes reports
+    from different evaluator configurations incomparable by construction."""
+
+    __tablename__ = "eval_reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    harness_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    evaluator_config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    overall_score: Mapped[float] = mapped_column(Float, nullable=False)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # [{golden_item_id, question, checks: {name: bool}, deterministic_score,
+    #   judge_score, judge_reasons, item_score, latency_ms, cost_usd}, ...]
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
