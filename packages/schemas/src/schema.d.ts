@@ -254,8 +254,144 @@ export interface paths {
         /**
          * Give Feedback
          * @description Upsert: one feedback row per trace per user, latest submission wins.
+         *
+         *     A thumbs-down additionally drafts a regression golden item into the
+         *     review queue (once per trace) — the Prompt-6 regression_down path.
          */
         post: operations["give_feedback_traces__trace_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/golden-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Golden Items
+         * @description Newest first. status=pending_review is the review queue.
+         */
+        get: operations["list_golden_items_workspaces__workspace_id__golden_items_get"];
+        put?: never;
+        /** Create Golden Item */
+        post: operations["create_golden_item_workspaces__workspace_id__golden_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/golden-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Golden Item */
+        delete: operations["delete_golden_item_workspaces__workspace_id__golden_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Golden Item */
+        patch: operations["update_golden_item_workspaces__workspace_id__golden_items__item_id__patch"];
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/golden-items/{item_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Golden Item
+         * @description Human review of an auto-drafted regression item: apply edits, activate.
+         */
+        post: operations["confirm_golden_item_workspaces__workspace_id__golden_items__item_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/traces/{trace_id}/canonize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Canonize
+         * @description Snapshot a thumbs-up trace into an active golden item.
+         */
+        post: operations["canonize_workspaces__workspace_id__traces__trace_id__canonize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate Workspace */
+        post: operations["evaluate_workspace_workspaces__workspace_id__evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/eval-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Eval Reports
+         * @description Newest first — the report history the web page renders.
+         */
+        get: operations["list_eval_reports_workspaces__workspace_id__eval_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/eval-reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Eval Report */
+        get: operations["get_eval_report_workspaces__workspace_id__eval_reports__report_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -270,6 +406,19 @@ export interface components {
         Body_upload_document_workspaces__workspace_id__documents_post: {
             /** File */
             file: string;
+        };
+        /**
+         * CanonizeIn
+         * @description Canonize a thumbs-up trace. Facts default to the trace's full answer.
+         */
+        CanonizeIn: {
+            /** Expected Facts */
+            expected_facts?: string[] | null;
+            /**
+             * Canon
+             * @default true
+             */
+            canon: boolean;
         };
         /** ChunkingConfig */
         ChunkingConfig: {
@@ -318,6 +467,50 @@ export interface components {
              */
             created_at: string;
         };
+        /** EvalReportOut */
+        EvalReportOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Harness Version */
+            harness_version: number;
+            /** Evaluator Config Hash */
+            evaluator_config_hash: string;
+            /** Overall Score */
+            overall_score: number;
+            /** Item Count */
+            item_count: number;
+            /** Items */
+            items: components["schemas"]["ItemEvalOut"][];
+        };
+        /** EvalReportSummaryOut */
+        EvalReportSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Harness Version */
+            harness_version: number;
+            /** Evaluator Config Hash */
+            evaluator_config_hash: string;
+            /** Overall Score */
+            overall_score: number;
+            /** Item Count */
+            item_count: number;
+        };
         /** FeedbackIn */
         FeedbackIn: {
             /**
@@ -365,6 +558,87 @@ export interface components {
             model: string;
             /** Temperature */
             temperature: number;
+        };
+        /** GoldenItemIn */
+        GoldenItemIn: {
+            /** Question */
+            question: string;
+            /**
+             * Expected Facts
+             * @default []
+             */
+            expected_facts: string[];
+            /**
+             * Required Citation Doc Ids
+             * @default []
+             */
+            required_citation_doc_ids: string[];
+            /**
+             * Forbidden Claims
+             * @default []
+             */
+            forbidden_claims: string[];
+            /**
+             * Canon
+             * @default false
+             */
+            canon: boolean;
+        };
+        /** GoldenItemOut */
+        GoldenItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /** Expected Facts */
+            expected_facts: string[];
+            /** Required Citation Doc Ids */
+            required_citation_doc_ids: string[];
+            /** Forbidden Claims */
+            forbidden_claims: string[];
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "manual" | "canonized_up" | "regression_down";
+            /** Canon */
+            canon: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_review" | "active";
+            /** Source Trace Id */
+            source_trace_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * GoldenItemPatch
+         * @description PATCH semantics: only provided fields change.
+         */
+        GoldenItemPatch: {
+            /** Question */
+            question?: string | null;
+            /** Expected Facts */
+            expected_facts?: string[] | null;
+            /** Required Citation Doc Ids */
+            required_citation_doc_ids?: string[] | null;
+            /** Forbidden Claims */
+            forbidden_claims?: string[] | null;
+            /** Canon */
+            canon?: boolean | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -484,6 +758,34 @@ export interface components {
              * @enum {string}
              */
             redis: "ok" | "fail";
+        };
+        /** ItemEvalOut */
+        ItemEvalOut: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Question */
+            question: string;
+            /** Canon */
+            canon: boolean;
+            /** Checks */
+            checks: {
+                [key: string]: boolean;
+            };
+            /** Deterministic Score */
+            deterministic_score: number;
+            /** Judge Score */
+            judge_score: number;
+            /** Judge Reasons */
+            judge_reasons: string[];
+            /** Item Score */
+            item_score: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Cost Usd */
+            cost_usd: number;
         };
         JsonValue: unknown;
         /** PromptConfig */
@@ -1299,6 +1601,307 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_golden_items_workspaces__workspace_id__golden_items_get: {
+        parameters: {
+            query?: {
+                status?: ("pending_review" | "active") | null;
+                origin?: ("manual" | "canonized_up" | "regression_down") | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoldenItemOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_golden_item_workspaces__workspace_id__golden_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoldenItemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoldenItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_golden_item_workspaces__workspace_id__golden_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_golden_item_workspaces__workspace_id__golden_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoldenItemPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoldenItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_golden_item_workspaces__workspace_id__golden_items__item_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoldenItemPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoldenItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    canonize_workspaces__workspace_id__traces__trace_id__canonize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trace_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanonizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoldenItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_workspace_workspaces__workspace_id__evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_eval_reports_workspaces__workspace_id__eval_reports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalReportSummaryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_eval_report_workspaces__workspace_id__eval_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalReportOut"];
                 };
             };
             /** @description Validation Error */

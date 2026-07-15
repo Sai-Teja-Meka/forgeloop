@@ -1014,7 +1014,7 @@
           "traces"
         ],
         "summary": "Give Feedback",
-        "description": "Upsert: one feedback row per trace per user, latest submission wins.",
+        "description": "Upsert: one feedback row per trace per user, latest submission wins.\n\nA thumbs-down additionally drafts a regression golden item into the\nreview queue (once per trace) \u2014 the Prompt-6 regression_down path.",
         "operationId": "give_feedback_traces__trace_id__feedback_post",
         "security": [
           {
@@ -1066,6 +1066,570 @@
           }
         }
       }
+    },
+    "/workspaces/{workspace_id}/golden-items": {
+      "get": {
+        "tags": [
+          "golden"
+        ],
+        "summary": "List Golden Items",
+        "description": "Newest first. status=pending_review is the review queue.",
+        "operationId": "list_golden_items_workspaces__workspace_id__golden_items_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending_review",
+                    "active"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "manual",
+                    "canonized_up",
+                    "regression_down"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GoldenItemOut"
+                  },
+                  "title": "Response List Golden Items Workspaces  Workspace Id  Golden Items Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "golden"
+        ],
+        "summary": "Create Golden Item",
+        "operationId": "create_golden_item_workspaces__workspace_id__golden_items_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoldenItemIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoldenItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/golden-items/{item_id}": {
+      "patch": {
+        "tags": [
+          "golden"
+        ],
+        "summary": "Update Golden Item",
+        "operationId": "update_golden_item_workspaces__workspace_id__golden_items__item_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoldenItemPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoldenItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "golden"
+        ],
+        "summary": "Delete Golden Item",
+        "operationId": "delete_golden_item_workspaces__workspace_id__golden_items__item_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/golden-items/{item_id}/confirm": {
+      "post": {
+        "tags": [
+          "golden"
+        ],
+        "summary": "Confirm Golden Item",
+        "description": "Human review of an auto-drafted regression item: apply edits, activate.",
+        "operationId": "confirm_golden_item_workspaces__workspace_id__golden_items__item_id__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoldenItemPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoldenItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/traces/{trace_id}/canonize": {
+      "post": {
+        "tags": [
+          "golden"
+        ],
+        "summary": "Canonize",
+        "description": "Snapshot a thumbs-up trace into an active golden item.",
+        "operationId": "canonize_workspaces__workspace_id__traces__trace_id__canonize_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trace Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanonizeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoldenItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/evaluate": {
+      "post": {
+        "tags": [
+          "evaluate"
+        ],
+        "summary": "Evaluate Workspace",
+        "operationId": "evaluate_workspace_workspaces__workspace_id__evaluate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/eval-reports": {
+      "get": {
+        "tags": [
+          "evaluate"
+        ],
+        "summary": "List Eval Reports",
+        "description": "Newest first \u2014 the report history the web page renders.",
+        "operationId": "list_eval_reports_workspaces__workspace_id__eval_reports_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvalReportSummaryOut"
+                  },
+                  "title": "Response List Eval Reports Workspaces  Workspace Id  Eval Reports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/eval-reports/{report_id}": {
+      "get": {
+        "tags": [
+          "evaluate"
+        ],
+        "summary": "Get Eval Report",
+        "operationId": "get_eval_report_workspaces__workspace_id__eval_reports__report_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1083,6 +1647,35 @@
           "file"
         ],
         "title": "Body_upload_document_workspaces__workspace_id__documents_post"
+      },
+      "CanonizeIn": {
+        "properties": {
+          "expected_facts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Facts"
+          },
+          "canon": {
+            "type": "boolean",
+            "title": "Canon",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "CanonizeIn",
+        "description": "Canonize a thumbs-up trace. Facts default to the trace's full answer."
       },
       "ChunkingConfig": {
         "properties": {
@@ -1187,6 +1780,94 @@
           "created_at"
         ],
         "title": "DocumentOut"
+      },
+      "EvalReportOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "harness_version": {
+            "type": "integer",
+            "title": "Harness Version"
+          },
+          "evaluator_config_hash": {
+            "type": "string",
+            "title": "Evaluator Config Hash"
+          },
+          "overall_score": {
+            "type": "number",
+            "title": "Overall Score"
+          },
+          "item_count": {
+            "type": "integer",
+            "title": "Item Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemEvalOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "harness_version",
+          "evaluator_config_hash",
+          "overall_score",
+          "item_count",
+          "items"
+        ],
+        "title": "EvalReportOut"
+      },
+      "EvalReportSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "harness_version": {
+            "type": "integer",
+            "title": "Harness Version"
+          },
+          "evaluator_config_hash": {
+            "type": "string",
+            "title": "Evaluator Config Hash"
+          },
+          "overall_score": {
+            "type": "number",
+            "title": "Overall Score"
+          },
+          "item_count": {
+            "type": "integer",
+            "title": "Item Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "harness_version",
+          "evaluator_config_hash",
+          "overall_score",
+          "item_count"
+        ],
+        "title": "EvalReportSummaryOut"
       },
       "FeedbackIn": {
         "properties": {
@@ -1320,6 +2001,232 @@
           "temperature"
         ],
         "title": "GenerationConfig"
+      },
+      "GoldenItemIn": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question"
+          },
+          "expected_facts": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Expected Facts",
+            "default": []
+          },
+          "required_citation_doc_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Required Citation Doc Ids",
+            "default": []
+          },
+          "forbidden_claims": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Forbidden Claims",
+            "default": []
+          },
+          "canon": {
+            "type": "boolean",
+            "title": "Canon",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "GoldenItemIn"
+      },
+      "GoldenItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "expected_facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Expected Facts"
+          },
+          "required_citation_doc_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Required Citation Doc Ids"
+          },
+          "forbidden_claims": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Forbidden Claims"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "canonized_up",
+              "regression_down"
+            ],
+            "title": "Origin"
+          },
+          "canon": {
+            "type": "boolean",
+            "title": "Canon"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_review",
+              "active"
+            ],
+            "title": "Status"
+          },
+          "source_trace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Trace Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "expected_facts",
+          "required_citation_doc_ids",
+          "forbidden_claims",
+          "origin",
+          "canon",
+          "status",
+          "source_trace_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "GoldenItemOut"
+      },
+      "GoldenItemPatch": {
+        "properties": {
+          "question": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "expected_facts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Facts"
+          },
+          "required_citation_doc_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Citation Doc Ids"
+          },
+          "forbidden_claims": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forbidden Claims"
+          },
+          "canon": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canon"
+          }
+        },
+        "type": "object",
+        "title": "GoldenItemPatch",
+        "description": "PATCH semantics: only provided fields change."
       },
       "HTTPValidationError": {
         "properties": {
@@ -1624,6 +2531,71 @@
           "redis"
         ],
         "title": "HealthzResponse"
+      },
+      "ItemEvalOut": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "canon": {
+            "type": "boolean",
+            "title": "Canon"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Checks"
+          },
+          "deterministic_score": {
+            "type": "number",
+            "title": "Deterministic Score"
+          },
+          "judge_score": {
+            "type": "number",
+            "title": "Judge Score"
+          },
+          "judge_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Judge Reasons"
+          },
+          "item_score": {
+            "type": "number",
+            "title": "Item Score"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "question",
+          "canon",
+          "checks",
+          "deterministic_score",
+          "judge_score",
+          "judge_reasons",
+          "item_score",
+          "latency_ms",
+          "cost_usd"
+        ],
+        "title": "ItemEvalOut"
       },
       "JsonValue": {},
       "PromptConfig": {

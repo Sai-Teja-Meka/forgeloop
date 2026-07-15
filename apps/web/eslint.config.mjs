@@ -12,7 +12,9 @@ const compat = new FlatCompat({
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
-    ignores: [".next/**", "node_modules/**", "next-env.d.ts"],
+    // .next-verify is `make verify`'s isolated build output (NEXT_DIST_DIR);
+    // eslint-config-next only knows to ignore the default .next.
+    ignores: [".next/**", ".next-verify/**", "node_modules/**", "next-env.d.ts"],
   },
 ];
 
