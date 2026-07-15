@@ -10,6 +10,7 @@ from .cite import cite
 from .embed import embed
 from .errors import (
     EvaluatorError,
+    GateError,
     IncomparableReportsError,
     JudgeParseError,
     KernelError,
@@ -33,6 +34,18 @@ from .evaluator import (
     fact_present,
     judge_item,
     load_rubric,
+)
+from .gate import (
+    BUDGET_CHECK_NAMES,
+    DEFAULT_GATE,
+    ArenaItemScore,
+    GateConfig,
+    GateDecision,
+    QualityEval,
+    decide_promotion,
+    paired_bootstrap_p_value,
+    quality_checks,
+    score_quality,
 )
 from .generate import DEFAULT_MAX_TOKENS, generate
 from .parse import parse
@@ -64,11 +77,14 @@ from .types import (
 
 __all__ = [
     "BEGIN_DATA",
+    "BUDGET_CHECK_NAMES",
     "DEFAULT_BUDGETS",
+    "DEFAULT_GATE",
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_WEIGHTS",
     "END_DATA",
     "Answer",
+    "ArenaItemScore",
     "ChatProvider",
     "Chunk",
     "ChunkingConfig",
@@ -82,6 +98,9 @@ __all__ = [
     "EvaluatorConfig",
     "EvaluatorError",
     "EvaluatorWeights",
+    "GateConfig",
+    "GateDecision",
+    "GateError",
     "GenerationConfig",
     "GoldenSpec",
     "Harness",
@@ -94,6 +113,7 @@ __all__ = [
     "PromptConfig",
     "ProviderError",
     "ProviderName",
+    "QualityEval",
     "QueryConfig",
     "QueryResult",
     "RetrievalConfig",
@@ -109,6 +129,7 @@ __all__ = [
     "chunk",
     "chunk_hash",
     "cite",
+    "decide_promotion",
     "deterministic_checks",
     "embed",
     "evaluate_golden_set",
@@ -117,7 +138,10 @@ __all__ = [
     "generate",
     "judge_item",
     "load_rubric",
+    "paired_bootstrap_p_value",
     "parse",
+    "quality_checks",
     "retrieve",
     "rewrite_query",
+    "score_quality",
 ]

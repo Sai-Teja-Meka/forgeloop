@@ -31,3 +31,7 @@ class JudgeParseError(EvaluatorError):
 
 class IncomparableReportsError(EvaluatorError):
     """Two eval outcomes have different evaluator config hashes."""
+
+
+class GateError(KernelError):
+    """The promotion gate received inputs it must not decide on."""
