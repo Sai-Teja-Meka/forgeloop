@@ -19,3 +19,15 @@ class ProviderError(KernelError):
     def __init__(self, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+
+
+class EvaluatorError(KernelError):
+    """An evaluation run could not produce a trustworthy outcome."""
+
+
+class JudgeParseError(EvaluatorError):
+    """The judge's verdict was malformed; refusing to invent a score."""
+
+
+class IncomparableReportsError(EvaluatorError):
+    """Two eval outcomes have different evaluator config hashes."""
