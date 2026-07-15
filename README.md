@@ -111,7 +111,37 @@ missed_source?}` — one row per trace per user, upserted. Read traces via
 **Traces** page shows the filterable list with a full-record drawer.
 
 Retention: the worker's daily cron deletes traces older than
-`FORGELOOP_TRACE_TTL_DAYS` (default 90).
+`FORGELOOP_TRACE_TTL_DAYS` (default 90). Because traces are ephemeral,
+anything long-lived (golden items, future weakness reports) SNAPSHOTS what it
+needs from a trace — never references it.
+
+## Golden sets + the sealed evaluator
+
+Every workspace carries a **golden set**: questions it must keep answering
+well, each with optional expected facts, required source documents, and
+forbidden claims. Three creation paths:
+
+- **manual** — `POST /workspaces/{id}/golden-items` (active immediately);
+- **canonize** — `POST /workspaces/{id}/traces/{trace_id}/canonize` snapshots
+  a thumbs-up trace (question, answer, cited documents) into an active canon
+  item;
+- **regression drafts** — a thumbs-down automatically drafts an item into the
+  review queue (`status=pending_review`, the bad answer as a forbidden claim,
+  the correction as an expected fact); a human confirms it with
+  `POST /workspaces/{id}/golden-items/{item_id}/confirm`.
+
+`POST /workspaces/{id}/evaluate` replays every active item against the active
+harness through the **sealed evaluator** (`kernel/evaluator.py`):
+deterministic checks first (citations present and resolving, required docs
+cited, expected facts via lexical+fuzzy match, forbidden claims absent,
+kernel-owned latency/cost budgets), then an LLM judge running the pinned
+rubric `kernel/rubrics/judge_v1.txt` at temperature 0 (provider/model from
+`FORGELOOP_JUDGE_PROVIDER`/`FORGELOOP_JUDGE_MODEL`, ollama by default). Every
+report embeds `evaluator_config_hash` — reports with different hashes are
+never comparable, enforced in code. The rubric itself is sha256-pinned by
+`tests/test_rubric_pin.py`; editing it fails CI until a human updates the pin.
+The web app's **Evaluation** page manages the golden set, the review queue,
+and the report history.
 
 ## Layout
 
