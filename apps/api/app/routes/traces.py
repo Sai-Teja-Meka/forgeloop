@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.auth import CurrentUserDep
 from app.db import SessionDep
+from app.golden import draft_regression
 from app.models import FeedbackRating, Trace, TraceFeedback, Workspace
 from app.tenancy import WorkspaceDep
 
@@ -124,9 +125,7 @@ async def list_traces(
         stmt = stmt.where(Trace.created_at <= until)
     if rating is not None:
         stmt = stmt.where(
-            exists().where(
-                TraceFeedback.trace_id == Trace.id, TraceFeedback.rating == rating
-            )
+            exists().where(TraceFeedback.trace_id == Trace.id, TraceFeedback.rating == rating)
         )
     traces = list((await session.execute(stmt)).scalars().all())
     ratings = await _ratings_by_trace(session, [t.id for t in traces])
@@ -173,15 +172,19 @@ async def get_trace(
 async def give_feedback(
     trace_id: uuid.UUID, body: FeedbackIn, user: CurrentUserDep, session: SessionDep
 ) -> FeedbackOut:
-    """Upsert: one feedback row per trace per user, latest submission wins."""
-    owned = (
+    """Upsert: one feedback row per trace per user, latest submission wins.
+
+    A thumbs-down additionally drafts a regression golden item into the
+    review queue (once per trace) — the Prompt-6 regression_down path.
+    """
+    trace = (
         await session.execute(
-            select(Trace.id)
+            select(Trace)
             .join(Workspace, Trace.workspace_id == Workspace.id)
             .where(Trace.id == trace_id, Workspace.org_id == user.org_id)
         )
     ).scalar_one_or_none()
-    if owned is None:
+    if trace is None:
         # 404, never 403: foreign traces must be indistinguishable from
         # missing ones (same doctrine as require_workspace).
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Trace not found")
@@ -207,6 +210,8 @@ async def give_feedback(
     )
     await session.execute(stmt)
     await session.flush()
+    if body.rating == "down":
+        await draft_regression(session, trace, correction=body.correction)
     row = (
         await session.execute(
             select(TraceFeedback).where(

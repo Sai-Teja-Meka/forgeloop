@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.log import configure_logging
 from app.routes.documents import router as documents_router
+from app.routes.golden import router as golden_router
 from app.routes.harness import router as harness_router
 from app.routes.healthz import router as healthz_router
 from app.routes.query import router as query_router
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(documents_router)
     app.include_router(query_router)
     app.include_router(traces_router)
+    app.include_router(golden_router)
     return app
 
 
