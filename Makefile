@@ -1,11 +1,16 @@
 COMPOSE := docker compose -f docker-compose.dev.yml
 
-.PHONY: setup dev verify db-up db-down db-migrate schema-gen
+.PHONY: setup dev verify db-up db-down db-migrate schema-gen doctor
 
 ## setup: install all JS and Python dependencies
 setup:
 	pnpm install
 	uv sync --all-packages
+
+## doctor: preflight — docker daemon, dev DB, redis, ollama, venv sanity.
+## --no-project keeps it runnable even when the project venv is what's broken.
+doctor:
+	uv run --no-project scripts/doctor.py
 
 ## db-up: start dockerized postgres + redis and wait until healthy
 db-up:

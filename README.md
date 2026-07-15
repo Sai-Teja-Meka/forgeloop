@@ -162,6 +162,7 @@ and the report history.
 | Target | Does |
 |---|---|
 | `make setup` | Install all JS and Python dependencies |
+| `make doctor` | Preflight: docker daemon, dev DB, redis, ollama, venv path sanity. Run it at the start of a session — this build has absorbed a Docker outage and a folder rename |
 | `make db-up` / `make db-down` | Start/stop dockerized Postgres + Redis |
 | `make db-migrate` | Apply Alembic migrations |
 | `make schema-gen` | Re-export OpenAPI spec and regenerate the TS client |
