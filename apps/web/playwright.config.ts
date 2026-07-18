@@ -21,14 +21,20 @@ export default defineConfig({
       command: "uv run uvicorn app.main:app --port 8000",
       cwd: path.resolve(__dirname, "../api"),
       url: "http://localhost:8000/healthz",
-      reuseExistingServer: true,
+      // Never reuse: a lingering server from an older checkout silently
+      // tests stale code (it happened - a pre-billing API 404'd /billing).
+      // If the port is busy, Playwright fails loudly; stop `make dev` first.
+      reuseExistingServer: false,
       timeout: 60_000,
       env: { FORGELOOP_DEV_AUTH_BYPASS: "1" },
     },
     {
       command: "pnpm dev",
       url: "http://localhost:3000",
-      reuseExistingServer: true,
+      // Never reuse: a lingering server from an older checkout silently
+      // tests stale code (it happened - a pre-billing API 404'd /billing).
+      // If the port is busy, Playwright fails loudly; stop `make dev` first.
+      reuseExistingServer: false,
       timeout: 120_000,
       env: { NEXT_PUBLIC_API_URL: "http://localhost:8000" },
     },

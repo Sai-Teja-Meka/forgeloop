@@ -18,6 +18,7 @@ import { RequireSignedIn, useApiAuth } from "@/lib/auth";
 type LoopRun = components["schemas"]["LoopRunOut"];
 type WeaknessReport = components["schemas"]["WeaknessReportOut"];
 type Proposal = components["schemas"]["ProposalOut"];
+type Billing = components["schemas"]["BillingOut"];
 
 /** The kernel GateDecision, as stored verbatim on a finished run. */
 type Verdict = {
@@ -192,10 +193,12 @@ function WeaknessRow({ report }: { report: WeaknessReport }) {
 
 function ProposalRow({
   proposal,
+  canReview,
   onApprove,
   onReject,
 }: {
   proposal: Proposal;
+  canReview: boolean;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
 }) {
@@ -208,7 +211,7 @@ function ProposalRow({
         </p>
         <p className="text-muted-foreground truncate text-xs">{proposal.rationale}</p>
       </div>
-      {proposal.status === "pending_review" && (
+      {proposal.status === "pending_review" && canReview && (
         <>
           <Button
             variant="outline"
@@ -236,6 +239,7 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
   const [runs, setRuns] = useState<LoopRun[] | null>(null);
   const [reports, setReports] = useState<WeaknessReport[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -243,18 +247,20 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
     try {
       const headers = await getHeaders();
       const path = { path: { workspace_id: workspaceId } };
-      const [runsRes, reportsRes, proposalsRes] = await Promise.all([
+      const [runsRes, reportsRes, proposalsRes, billingRes] = await Promise.all([
         api.GET("/workspaces/{workspace_id}/loop/runs", { params: path, headers }),
         api.GET("/workspaces/{workspace_id}/weakness-reports", { params: path, headers }),
         api.GET("/workspaces/{workspace_id}/proposals", { params: path, headers }),
+        api.GET("/billing", { headers }),
       ]);
-      if (!runsRes.data || !reportsRes.data || !proposalsRes.data) {
+      if (!runsRes.data || !reportsRes.data || !proposalsRes.data || !billingRes.data) {
         setError("API error while loading the loop page");
         return;
       }
       setRuns(runsRes.data);
       setReports(reportsRes.data);
       setProposals(proposalsRes.data);
+      setBilling(billingRes.data);
       setError(null);
     } catch {
       setError("API unreachable — is `make dev` running?");
@@ -267,6 +273,9 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
 
   // A run executes on the worker; poll while one is in flight.
   const hasActiveRun = (runs ?? []).some((run) => ACTIVE_STATUSES.has(run.status));
+  // The review workflow is Team's feature; below Team the queue renders as
+  // an invitation instead of buttons that would only 402.
+  const canReview = billing?.plan.review_proposals ?? false;
   useEffect(() => {
     if (!hasActiveRun) return;
     const timer = setInterval(() => void refresh(), 4000);
@@ -391,9 +400,34 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
             <>
               {proposals.some((proposal) => proposal.status === "pending_review") && (
                 <div className="mb-4 scroll-mt-16" id="review-queue">
-                  <p className="mb-1 text-sm font-medium">
-                    Review queue — arena-validated, awaiting a human
-                  </p>
+                  {canReview ? (
+                    <p className="mb-1 text-sm font-medium">
+                      Review queue — arena-validated, awaiting a human
+                    </p>
+                  ) : (
+                    // An invitation, never breakage: the queued proposal IS
+                    // the product working — Team is how a human lands it.
+                    <div
+                      className="mb-2 rounded border border-violet-200 bg-violet-50/70 p-3"
+                      data-testid="queue-upsell"
+                    >
+                      <p className="text-sm font-medium">
+                        ✨ Your loop drafted an improvement — Team unlocks review
+                      </p>
+                      <p className="text-muted-foreground mt-1 text-xs">
+                        The arena already validated it (significant quality win, zero canon
+                        regressions, budgets intact). The sealed gate parks prompt and
+                        provider changes for a human — approving them is the Team plan&apos;s
+                        human-gate workflow.
+                      </p>
+                      <Link
+                        href="/billing"
+                        className="mt-2 inline-flex h-8 items-center rounded-md bg-violet-600 px-3 text-xs font-medium text-white hover:bg-violet-700"
+                      >
+                        See the Team plan →
+                      </Link>
+                    </div>
+                  )}
                   <ul className="rounded border border-violet-200 bg-violet-50/50">
                     {proposals
                       .filter((proposal) => proposal.status === "pending_review")
@@ -401,6 +435,7 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
                         <ProposalRow
                           key={proposal.id}
                           proposal={proposal}
+                          canReview={canReview}
                           onApprove={approveProposal}
                           onReject={rejectProposal}
                         />
@@ -415,6 +450,7 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
                     <ProposalRow
                       key={proposal.id}
                       proposal={proposal}
+                      canReview={canReview}
                       onApprove={approveProposal}
                       onReject={rejectProposal}
                     />
