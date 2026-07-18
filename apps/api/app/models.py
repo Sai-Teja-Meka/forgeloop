@@ -93,6 +93,22 @@ LOOP_RUN_STATUSES: tuple[LoopRunStatus, ...] = (
     "error",
 )
 
+PlanName = Literal["free", "pro", "team"]
+
+PLAN_NAMES: tuple[PlanName, ...] = ("free", "pro", "team")
+
+BillingStatus = Literal["active", "past_due", "canceled"]
+
+BILLING_STATUSES: tuple[BillingStatus, ...] = ("active", "past_due", "canceled")
+
+TraceSource = Literal["pipeline", "external"]
+
+TRACE_SOURCES: tuple[TraceSource, ...] = ("pipeline", "external")
+
+UsageMetric = Literal["traces", "loop_runs"]
+
+USAGE_METRICS: tuple[UsageMetric, ...] = ("traces", "loop_runs")
+
 
 class Base(DeclarativeBase):
     pass
@@ -230,6 +246,12 @@ class Trace(Base):
     tokens_out: Mapped[int] = mapped_column(Integer, nullable=False)
     cost_usd: Mapped[float] = mapped_column(Float, nullable=False)
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    # 'pipeline' rows come from our own RAG pipeline; 'external' rows arrive
+    # via POST /traces/ingest (the wedge: any agent's traces). The miner only
+    # mines pipeline rows until the arena can shadow-replay external agents.
+    source: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="pipeline", server_default="pipeline"
+    )
     # Indexed: retention cleanup and the traces page both scan by time.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
@@ -430,6 +452,74 @@ class LoopRun(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class OrgBilling(Base):
+    """The entitlements table: one row per org, written ONLY by the Stripe
+    webhook handlers (and test/seed helpers). Orgs without a row are on the
+    free plan by construction — reads never create rows."""
+
+    __tablename__ = "org_billing"
+    __table_args__ = (
+        CheckConstraint("plan IN ('free', 'pro', 'team')", name="valid_plan"),
+        CheckConstraint("status IN ('active', 'past_due', 'canceled')", name="valid_status"),
+    )
+
+    org_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    plan: Mapped[str] = mapped_column(String(8), nullable=False, default="free")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    seats: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(64))
+    # Stripe's billing period; free orgs use the calendar month instead.
+    current_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class UsageCounter(Base):
+    """Metered usage per org, metric, and billing period. period_start is the
+    org's period anchor at increment time, so caps reset exactly at period
+    boundaries — a new period is simply a new row."""
+
+    __tablename__ = "usage_counters"
+    __table_args__ = (CheckConstraint("metric IN ('traces', 'loop_runs')", name="valid_metric"),)
+
+    org_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    metric: Mapped[str] = mapped_column(String(16), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class ApiKey(Base):
+    """A workspace-bound programmatic credential. The secret is hashed at
+    rest; `prefix` (flk_ + 8 hex) identifies a key in UIs and lookups without
+    revealing it. Revocation keeps the row - an audit trail, not a delete."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Denormalized so key auth resolves an org without joining workspaces.
+    org_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(16), nullable=False, unique=True)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Chunk(Base):
