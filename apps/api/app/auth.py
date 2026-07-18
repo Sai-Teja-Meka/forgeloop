@@ -1,10 +1,17 @@
-"""Identity resolution: Clerk JWT verification (or the dev bypass) -> CurrentUser.
+"""Identity resolution: Clerk JWT, workspace API key, or the dev bypass -> CurrentUser.
 
 Every route except /healthz and webhooks must depend on `require_user`, directly
 or through another dependency such as `require_workspace`. The test-wall
 (tests/test_wall.py, via app/wall.py) enforces this by construction.
+
+API keys (flk_...) are a third identity class, resolved here so the wall
+stays a single choke point: a key authenticates as its org, is pinned to its
+workspace (tenancy re-checks the pin), and may only call the two programmatic
+routes listed in API_KEY_ROUTE_NAMES.
 """
 
+import hashlib
+import hmac
 from functools import lru_cache
 from typing import Annotated, Any
 
@@ -12,14 +19,16 @@ import anyio.to_thread
 import jwt
 import structlog
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import SessionDep
-from app.models import ROLES, Membership, Organization, Role, User
+from app.models import ROLES, ApiKey, Membership, Organization, Role, User
 from app.settings import Settings, get_settings
 
 log = structlog.get_logger()
@@ -29,6 +38,12 @@ _bearer = HTTPBearer(auto_error=False, description="Clerk session JWT")
 DEV_USER_HEADER = "X-Dev-User-Id"
 DEV_ORG_HEADER = "X-Dev-Org-Id"
 DEV_ROLE_HEADER = "X-Dev-Role"
+
+API_KEY_HEADER = "X-Api-Key"
+API_KEY_TOKEN_PREFIX = "flk_"
+# Endpoint function names an API key may call. Everything else 401s: a leaked
+# key must never manage harnesses, golden sets, keys, or billing.
+API_KEY_ROUTE_NAMES = frozenset({"query_workspace", "ingest_external_trace"})
 
 
 class CurrentUser(BaseModel, frozen=True):
@@ -138,6 +153,38 @@ async def _provision(session: AsyncSession, user: CurrentUser) -> None:
     )
 
 
+def _api_key_token(request: Request) -> str | None:
+    """A key travels as X-Api-Key or as a Bearer token with the flk_ prefix
+    (the prefix is what makes keys identifiable in either position)."""
+    header = request.headers.get(API_KEY_HEADER)
+    if header:
+        return header
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() == "bearer" and token.startswith(API_KEY_TOKEN_PREFIX):
+        return token
+    return None
+
+
+async def _api_key_user(request: Request, session: AsyncSession, token: str) -> CurrentUser:
+    """Resolve an flk_ key: prefix lookup, constant-time hash compare, route
+    allowlist, then pin the request to the key's workspace for tenancy."""
+    route = request.scope.get("route")
+    if not isinstance(route, APIRoute) or route.name not in API_KEY_ROUTE_NAMES:
+        raise _unauthorized("API keys may only call query and trace ingest")
+    prefix = token[: len(API_KEY_TOKEN_PREFIX) + 8]
+    row = (
+        await session.execute(select(ApiKey).where(ApiKey.prefix == prefix))
+    ).scalar_one_or_none()
+    if row is None or row.revoked_at is not None:
+        raise _unauthorized("Unknown or revoked API key")
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    if not hmac.compare_digest(digest, row.key_hash):
+        raise _unauthorized("Unknown or revoked API key")
+    request.state.api_key_workspace_id = row.workspace_id
+    return CurrentUser(user_id=f"apikey:{row.prefix}", org_id=row.org_id, role="member")
+
+
 async def require_user(
     request: Request,
     session: SessionDep,
@@ -145,6 +192,11 @@ async def require_user(
 ) -> CurrentUser:
     """THE auth dependency. Resolves and provisions the caller or raises 401."""
     settings = get_settings()
+    api_key = _api_key_token(request)
+    if api_key is not None:
+        # Checked before the bypass so keys behave identically in dev and prod.
+        # No JIT provisioning: a key is not a person.
+        return await _api_key_user(request, session, api_key)
     if settings.dev_auth_bypass:
         user = _bypass_user(request, settings)
     else:
