@@ -110,6 +110,12 @@ function WorkspaceRow({
           >
             Evaluation
           </Link>
+          <Link
+            href={`/workspaces/${workspace.id}/loop`}
+            className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+          >
+            Loop
+          </Link>
           <Button variant="outline" onClick={() => setEditing(true)}>
             Rename
           </Button>
