@@ -5,6 +5,7 @@ import {
   isStasis,
   proposalIdFromComment,
   scoreSeries,
+  segmentByEvaluator,
   versionAuthor,
   weaknessStage,
 } from "./evolution";
@@ -41,17 +42,61 @@ describe("proposalIdFromComment", () => {
   });
 });
 
+const HASH_A = "a".repeat(64);
+const HASH_B = "b".repeat(64);
+
 describe("scoreSeries", () => {
-  it("keeps the latest report per version, ascending by version", () => {
+  it("keeps the latest report per version, ascending, with the judge's hash", () => {
     const series = scoreSeries([
-      { harness_version: 2, overall_score: 0.8, created_at: "2026-07-02" },
-      { harness_version: 1, overall_score: 0.5, created_at: "2026-07-01" },
-      { harness_version: 1, overall_score: 0.6, created_at: "2026-07-03" }, // later rerun wins
+      { harness_version: 2, overall_score: 0.8, created_at: "2026-07-02", evaluator_config_hash: HASH_A },
+      { harness_version: 1, overall_score: 0.5, created_at: "2026-07-01", evaluator_config_hash: HASH_A },
+      { harness_version: 1, overall_score: 0.6, created_at: "2026-07-03", evaluator_config_hash: HASH_B }, // later rerun wins
     ]);
     expect(series).toEqual([
-      { version: 1, score: 0.6 },
-      { version: 2, score: 0.8 },
+      { version: 1, score: 0.6, hash: HASH_B },
+      { version: 2, score: 0.8, hash: HASH_A },
     ]);
+  });
+});
+
+describe("segmentByEvaluator", () => {
+  it("one segment and no breaks while the judge never changes", () => {
+    const { data, segmentKeys, breaks } = segmentByEvaluator([
+      { version: 1, score: 0.5, hash: HASH_A },
+      { version: 2, score: 0.7, hash: HASH_A },
+    ]);
+    expect(segmentKeys).toEqual(["s0"]);
+    expect(breaks).toEqual([]);
+    expect(data).toEqual([
+      { label: "v1", hash: HASH_A, s0: 0.5 },
+      { label: "v2", hash: HASH_A, s0: 0.7 },
+    ]);
+  });
+
+  it("a hash change starts a new segment and marks the break", () => {
+    const { data, segmentKeys, breaks } = segmentByEvaluator([
+      { version: 1, score: 0.5, hash: HASH_A },
+      { version: 2, score: 0.7, hash: HASH_A },
+      { version: 3, score: 0.9, hash: HASH_B }, // new judge: never comparable
+      { version: 4, score: 0.85, hash: HASH_B },
+    ]);
+    expect(segmentKeys).toEqual(["s0", "s1"]);
+    expect(breaks).toEqual(["v3"]);
+    // No row carries scores from two segments: the stroke can never bridge.
+    for (const row of data) {
+      expect("s0" in row && "s1" in row).toBe(false);
+    }
+    expect(data[2]).toEqual({ label: "v3", hash: HASH_B, s1: 0.9 });
+  });
+
+  it("a judge that changes back still breaks again", () => {
+    const { segmentKeys, breaks } = segmentByEvaluator([
+      { version: 1, score: 0.5, hash: HASH_A },
+      { version: 2, score: 0.6, hash: HASH_B },
+      { version: 3, score: 0.7, hash: HASH_A },
+    ]);
+    expect(segmentKeys).toEqual(["s0", "s1", "s2"]);
+    expect(breaks).toEqual(["v2", "v3"]);
   });
 });
 

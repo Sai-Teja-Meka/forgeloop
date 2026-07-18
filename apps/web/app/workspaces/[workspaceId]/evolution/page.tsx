@@ -16,6 +16,7 @@ import {
   LabelList,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -35,9 +36,11 @@ import {
   isStasis,
   proposalIdFromComment,
   scoreSeries,
+  segmentByEvaluator,
   versionAuthor,
   type Author,
   type HeatmapCell,
+  type ScorePoint,
 } from "@/lib/evolution";
 import { formatHarnessValue } from "@/lib/harness";
 import { RequireSignedIn, useApiAuth } from "@/lib/auth";
@@ -273,7 +276,7 @@ function TickCard({ tick, active }: { tick: Tick; active: boolean }) {
   );
 }
 
-function ScoreCurve({ series }: { series: { version: number; score: number }[] }) {
+function ScoreCurve({ series }: { series: ScorePoint[] }) {
   if (series.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
@@ -282,49 +285,78 @@ function ScoreCurve({ series }: { series: { version: number; score: number }[] }
       </p>
     );
   }
-  const data = series.map((point) => ({ ...point, label: `v${point.version}` }));
+  // The kernel refuses to compare scores from different judges
+  // (assert_comparable); the curve must not draw a stroke that implies it.
+  // Each evaluator_config_hash gets its own disconnected segment, and a
+  // dashed mark stands where the judge changed.
+  const { data, segmentKeys, breaks } = segmentByEvaluator(series);
   return (
-    <ResponsiveContainer width="100%" height={240}>
-      <LineChart data={data} margin={{ top: 24, right: 24, left: 0, bottom: 4 }}>
-        <CartesianGrid stroke={GRID_GRAY} vertical={false} />
-        <XAxis
-          dataKey="label"
-          tickLine={false}
-          axisLine={{ stroke: GRID_GRAY }}
-          tick={{ fill: INK_SECONDARY, fontSize: 12 }}
-        />
-        <YAxis
-          domain={[0, 1]}
-          ticks={[0, 0.25, 0.5, 0.75, 1]}
-          tickLine={false}
-          axisLine={false}
-          tick={{ fill: INK_SECONDARY, fontSize: 12 }}
-          width={36}
-        />
-        <Tooltip
-          cursor={{ stroke: GRID_GRAY }}
-          formatter={(value) => [Number(value).toFixed(3), "eval score"]}
-          contentStyle={{ fontSize: 12, borderRadius: 6, borderColor: GRID_GRAY }}
-        />
-        <Line
-          type="monotone"
-          dataKey="score"
-          stroke={SERIES_BLUE}
-          strokeWidth={2}
-          dot={{ r: 4, fill: "#ffffff", stroke: SERIES_BLUE, strokeWidth: 2 }}
-          activeDot={{ r: 5 }}
-          isAnimationActive={false}
-        >
-          <LabelList
-            dataKey="score"
-            position="top"
-            formatter={(value: unknown) => Number(value).toFixed(2)}
-            fill={INK_SECONDARY}
-            fontSize={11}
+    <div className="space-y-1">
+      <ResponsiveContainer width="100%" height={240}>
+        <LineChart data={data} margin={{ top: 24, right: 24, left: 0, bottom: 4 }}>
+          <CartesianGrid stroke={GRID_GRAY} vertical={false} />
+          <XAxis
+            dataKey="label"
+            tickLine={false}
+            axisLine={{ stroke: GRID_GRAY }}
+            tick={{ fill: INK_SECONDARY, fontSize: 12 }}
           />
-        </Line>
-      </LineChart>
-    </ResponsiveContainer>
+          <YAxis
+            domain={[0, 1]}
+            ticks={[0, 0.25, 0.5, 0.75, 1]}
+            tickLine={false}
+            axisLine={false}
+            tick={{ fill: INK_SECONDARY, fontSize: 12 }}
+            width={36}
+          />
+          <Tooltip
+            cursor={{ stroke: GRID_GRAY }}
+            formatter={(value) => [Number(value).toFixed(3), "eval score"]}
+            contentStyle={{ fontSize: 12, borderRadius: 6, borderColor: GRID_GRAY }}
+          />
+          {breaks.map((label) => (
+            <ReferenceLine
+              key={label}
+              x={label}
+              stroke={INK_SECONDARY}
+              strokeDasharray="4 4"
+              label={{
+                value: "judge changed",
+                position: "top",
+                fill: INK_SECONDARY,
+                fontSize: 10,
+              }}
+            />
+          ))}
+          {segmentKeys.map((key) => (
+            <Line
+              key={key}
+              type="monotone"
+              dataKey={key}
+              stroke={SERIES_BLUE}
+              strokeWidth={2}
+              dot={{ r: 4, fill: "#ffffff", stroke: SERIES_BLUE, strokeWidth: 2 }}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            >
+              <LabelList
+                dataKey={key}
+                position="top"
+                formatter={(value: unknown) => Number(value).toFixed(2)}
+                fill={INK_SECONDARY}
+                fontSize={11}
+              />
+            </Line>
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+      {breaks.length > 0 && (
+        <p className="text-muted-foreground text-xs">
+          Dashed marks: the evaluator changed there — scores on either side come from
+          different judges and are never comparable.
+        </p>
+      )}
+    </div>
   );
 }
 

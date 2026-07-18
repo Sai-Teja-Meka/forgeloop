@@ -22,6 +22,7 @@ export interface ReportRow {
   harness_version: number;
   overall_score: number;
   created_at: string;
+  evaluator_config_hash: string;
 }
 
 export interface WeaknessRow {
@@ -54,9 +55,16 @@ export function proposalIdFromComment(comment: string | null): string | null {
   return match ? match[1] : null;
 }
 
+export interface ScorePoint {
+  version: number;
+  score: number;
+  /** evaluator_config_hash — the judge's fingerprint at that report. */
+  hash: string;
+}
+
 /** Latest eval score per harness version, ascending by version — the curve.
  * "Latest" by created_at (reports arrive newest-first or not; we sort). */
-export function scoreSeries(reports: ReportRow[]): { version: number; score: number }[] {
+export function scoreSeries(reports: ReportRow[]): ScorePoint[] {
   const latest = new Map<number, ReportRow>();
   for (const report of reports) {
     const current = latest.get(report.harness_version);
@@ -66,7 +74,45 @@ export function scoreSeries(reports: ReportRow[]): { version: number; score: num
   }
   return [...latest.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([version, report]) => ({ version, score: report.overall_score }));
+    .map(([version, report]) => ({
+      version,
+      score: report.overall_score,
+      hash: report.evaluator_config_hash,
+    }));
+}
+
+export interface EvaluatorSegments {
+  /** One row per version; each score sits under its segment's key, so the
+   * chart never draws a stroke across an evaluator change. */
+  data: Record<string, number | string>[];
+  segmentKeys: string[];
+  /** Version labels where a NEW evaluator begins — comparability breaks. */
+  breaks: string[];
+}
+
+/** Split the curve wherever evaluator_config_hash changes between successive
+ * points. The kernel forbids comparing scores from different judges
+ * (assert_comparable); the dashboard must not draw a line that implies it. */
+export function segmentByEvaluator(points: ScorePoint[]): EvaluatorSegments {
+  const data: Record<string, number | string>[] = [];
+  const segmentKeys: string[] = [];
+  const breaks: string[] = [];
+  let previousHash: string | null = null;
+  let segment = -1;
+  for (const point of points) {
+    if (point.hash !== previousHash) {
+      segment += 1;
+      segmentKeys.push(`s${segment}`);
+      if (previousHash !== null) breaks.push(`v${point.version}`);
+      previousHash = point.hash;
+    }
+    data.push({
+      label: `v${point.version}`,
+      hash: point.hash,
+      [`s${segment}`]: point.score,
+    });
+  }
+  return { data, segmentKeys, breaks };
 }
 
 /** How many recent runs with no promotion before we call it stasis. */
