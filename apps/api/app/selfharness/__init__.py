@@ -1,5 +1,7 @@
-"""The self-improvement loop: miner, proposer, arena, promotion gate.
+"""The self-improvement loop: miner, proposer, arena orchestration.
 
-Populated in Prompt 7. Consumes kernel interfaces read-only — see README.md
-in this directory for the seal rules.
+Consumes kernel interfaces read-only — the evaluator, the quality scorer,
+and the promotion gate all live inside the seal (see README.md in this
+directory for the seal rules). The loop may rewrite its harness; it may
+never rewrite its judge.
 """
