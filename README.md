@@ -203,6 +203,28 @@ workspace (`apps/api/scripts/seed_demo.py`) and drives the acceptance flow
 with Playwright: two ticks render, a tick card opens, a queued proposal is
 approved on the Loop page, and the version clock ticks.
 
+## Plans, metering, and API keys
+
+Three plans, defined as data (`app/billing/plans.py`): **Free** (1 workspace,
+capped traces/month, the weekly scheduled loop), **Pro** (metered traces,
+on-demand loop runs), **Team** (seats + the human-gate review workflow the
+sealed gate's tier policy feeds). Stripe webhooks (`POST /webhooks/stripe`,
+signature-verified) are the ONLY writer of the `org_billing` entitlements
+table, and `require_entitlement(feature)` is the ONLY way any route checks a
+plan — denials are clean 402s carrying `{feature, plan, used, limit,
+upgrade_to, billing_url}`. Usage counters key on the org's billing-period
+anchor, so caps reset exactly at period boundaries; query and loop-run ride
+Redis token buckets that 429 with `Retry-After`.
+
+Workspace **API keys** (`flk_…`, sha256 at rest, prefix-identifiable,
+revocable; managed on each workspace's Keys page) grant programmatic access
+to exactly two routes: `POST /query` and `POST /traces/ingest`. The ingest
+endpoint is the wedge: it accepts EXTERNAL execution traces conforming to
+our trace schema, so any agent's executions can enter the ledger (browsable,
+feedback-able, canonizable — excluded from mining until the arena can replay
+foreign agents). The web app's **Billing** page shows plan + usage bars and
+drives Stripe Checkout/portal; **Settings** shows the org at a glance.
+
 ## Layout
 
 | Path | What it is |
