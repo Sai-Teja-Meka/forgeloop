@@ -60,9 +60,14 @@ WEAKNESS_KINDS: tuple[WeaknessKind, ...] = (
     "thumbs_down",
 )
 
-ProposalStatus = Literal["proposed", "promoted", "rejected"]
+ProposalStatus = Literal["proposed", "pending_review", "promoted", "rejected"]
 
-PROPOSAL_STATUSES: tuple[ProposalStatus, ...] = ("proposed", "promoted", "rejected")
+PROPOSAL_STATUSES: tuple[ProposalStatus, ...] = (
+    "proposed",
+    "pending_review",
+    "promoted",
+    "rejected",
+)
 
 LoopRunStatus = Literal[
     "pending",
@@ -70,6 +75,7 @@ LoopRunStatus = Literal[
     "no_weakness",
     "no_proposal",
     "promoted",
+    "queued_for_human",
     "rejected",
     "aborted",
     "error",
@@ -81,6 +87,7 @@ LOOP_RUN_STATUSES: tuple[LoopRunStatus, ...] = (
     "no_weakness",
     "no_proposal",
     "promoted",
+    "queued_for_human",
     "rejected",
     "aborted",
     "error",
@@ -358,7 +365,10 @@ class HarnessProposal(Base):
 
     __tablename__ = "harness_proposals"
     __table_args__ = (
-        CheckConstraint("status IN ('proposed', 'promoted', 'rejected')", name="valid_status"),
+        CheckConstraint(
+            "status IN ('proposed', 'pending_review', 'promoted', 'rejected')",
+            name="valid_status",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -391,7 +401,7 @@ class LoopRun(Base):
     __table_args__ = (
         CheckConstraint(
             "status IN ('pending', 'running', 'no_weakness', 'no_proposal', 'promoted', "
-            "'rejected', 'aborted', 'error')",
+            "'queued_for_human', 'rejected', 'aborted', 'error')",
             name="valid_status",
         ),
     )
