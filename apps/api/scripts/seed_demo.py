@@ -30,6 +30,7 @@ from app.models import (
     HarnessVersion,
     LoopRun,
     Organization,
+    OrgBilling,
     User,
     WeaknessReport,
     Workspace,
@@ -131,6 +132,14 @@ async def seed() -> dict[str, str]:
         user = await session.execute(select(User).where(User.id == "user_dev"))
         if user.scalar_one_or_none() is None:
             session.add(User(id="user_dev", email="dev@example.com"))
+        # Team plan: the demo drives the human review queue (Team-gated) and
+        # creates several workspaces (free caps at one).
+        billing = await session.execute(select(OrgBilling).where(OrgBilling.org_id == ORG))
+        row = billing.scalar_one_or_none()
+        if row is None:
+            session.add(OrgBilling(org_id=ORG, plan="team", status="active", seats=5))
+        else:
+            row.plan, row.status = "team", "active"
         await session.flush()
 
         # ── the evolution demo workspace ────────────────────────────────────

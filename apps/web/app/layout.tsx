@@ -33,6 +33,18 @@ export default function RootLayout({
               >
                 Workspaces
               </Link>
+              <Link
+                href="/billing"
+                className="underline-offset-4 hover:underline"
+              >
+                Billing
+              </Link>
+              <Link
+                href="/settings"
+                className="underline-offset-4 hover:underline"
+              >
+                Settings
+              </Link>
             </nav>
             <AuthCorner />
           </header>
