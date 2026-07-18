@@ -21,12 +21,14 @@ from app.kernel import (
     GateError,
     GoldenSpec,
     IncomparableReportsError,
+    classify_change_tier,
     decide_promotion,
+    harness_changed_keys,
     paired_bootstrap_p_value,
     quality_checks,
     score_quality,
 )
-from tests.fakes import FakeProvider
+from tests.fakes import FakeProvider, make_harness
 from tests.test_evaluator import make_result
 
 HASH = "a" * 64
@@ -258,6 +260,132 @@ def test_canon_flag_mismatch_raises() -> None:
     candidate = scores([0.5] * 2)
     with pytest.raises(GateError, match="canon"):
         decide_promotion(incumbent, candidate, incumbent_hash=HASH, candidate_hash=HASH)
+
+
+# ── promotion tiers: the diff is classified inside the seal ─────────────────
+
+BASE = make_harness()
+KNOB_CANDIDATE = make_harness(
+    retrieval={"top_k": 10, "hybrid_alpha": 0.0, "rerank_enabled": False}
+)
+PROMPT_CANDIDATE = make_harness(
+    prompt={
+        "system_blocks": ["You are a careful assistant."],
+        "answer_rules": ["Answer only from the retrieved data.", "A new rule."],
+        "refusal_rules": ["If the data lacks the answer, say you do not know."],
+    }
+)
+MODEL_CANDIDATE = make_harness(
+    generation={"provider": "ollama", "model": "llama3.3", "temperature": 0.1}
+)
+
+
+def test_changed_keys_are_computed_from_the_harness_pair() -> None:
+    assert harness_changed_keys(BASE, KNOB_CANDIDATE) == ("retrieval.top_k",)
+    assert harness_changed_keys(BASE, PROMPT_CANDIDATE) == ("prompt.answer_rules",)
+    assert harness_changed_keys(BASE, MODEL_CANDIDATE) == ("generation.model",)
+    assert harness_changed_keys(BASE, BASE) == ()
+    both = make_harness(
+        retrieval={"top_k": 10, "hybrid_alpha": 0.0, "rerank_enabled": False},
+        generation={"provider": "groq", "model": "llama3.2", "temperature": 0.1},
+    )
+    assert harness_changed_keys(BASE, both) == ("generation.provider", "retrieval.top_k")
+
+
+def test_tier_policy_is_exactly_the_amendment() -> None:
+    assert classify_change_tier(("retrieval.top_k",)) == "auto"
+    assert classify_change_tier(("generation.temperature", "chunking.size")) == "auto"
+    assert classify_change_tier(("prompt.answer_rules",)) == "human"
+    assert classify_change_tier(("prompt.system_blocks",)) == "human"
+    assert classify_change_tier(("generation.provider",)) == "human"
+    assert classify_change_tier(("generation.model",)) == "human"
+    assert classify_change_tier(("retrieval.top_k", "prompt.refusal_rules")) == "human"
+
+
+def test_a_knob_only_win_lands_itself() -> None:
+    decision = decide_promotion(
+        scores([0.5] * 6),
+        scores([0.8] * 6),
+        incumbent_hash=HASH,
+        candidate_hash=HASH,
+        incumbent_harness=BASE,
+        candidate_harness=KNOB_CANDIDATE,
+    )
+    assert decision.promote is True
+    assert decision.verdict == "promote"
+    assert decision.changed_keys == ("retrieval.top_k",)
+
+
+def test_a_prompt_change_queues_even_on_a_clear_win() -> None:
+    decision = decide_promotion(
+        scores([0.5] * 6),
+        scores([0.9] * 6),
+        incumbent_hash=HASH,
+        candidate_hash=HASH,
+        incumbent_harness=BASE,
+        candidate_harness=PROMPT_CANDIDATE,
+    )
+    assert decision.promote is True  # the gates passed...
+    assert decision.verdict == "queue_for_human"  # ...but a human lands it
+
+
+def test_a_model_swap_always_queues() -> None:
+    decision = decide_promotion(
+        scores([0.5] * 6),
+        scores([0.9] * 6),
+        incumbent_hash=HASH,
+        candidate_hash=HASH,
+        incumbent_harness=BASE,
+        candidate_harness=MODEL_CANDIDATE,
+    )
+    assert decision.verdict == "queue_for_human"
+
+
+def test_a_failing_run_rejects_regardless_of_tier() -> None:
+    side = scores([0.8] * 6)
+    decision = decide_promotion(
+        side,
+        side,
+        incumbent_hash=HASH,
+        candidate_hash=HASH,
+        incumbent_harness=BASE,
+        candidate_harness=KNOB_CANDIDATE,
+    )
+    assert decision.promote is False
+    assert decision.verdict == "reject"
+
+
+def test_an_identical_candidate_is_refused() -> None:
+    with pytest.raises(GateError, match="identical"):
+        decide_promotion(
+            scores([0.5] * 6),
+            scores([0.8] * 6),
+            incumbent_hash=HASH,
+            candidate_hash=HASH,
+            incumbent_harness=BASE,
+            candidate_harness=BASE,
+        )
+
+
+def test_supplying_only_one_harness_is_refused() -> None:
+    with pytest.raises(GateError, match="both"):
+        decide_promotion(
+            scores([0.5] * 6),
+            scores([0.8] * 6),
+            incumbent_hash=HASH,
+            candidate_hash=HASH,
+            incumbent_harness=BASE,
+        )
+
+
+def test_without_a_diff_the_gate_fails_safe_to_the_queue() -> None:
+    """No harness pair -> a passing run may never land itself."""
+    decision = decide_promotion(
+        scores([0.5] * 6), scores([0.8] * 6), incumbent_hash=HASH, candidate_hash=HASH
+    )
+    assert decision.promote is True
+    assert decision.verdict == "queue_for_human"
+    assert decision.changed_keys == ()
 
 
 # ── the amendment-1 property: environmental noise cannot promote ─────────────

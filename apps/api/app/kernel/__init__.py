@@ -36,13 +36,18 @@ from .evaluator import (
     load_rubric,
 )
 from .gate import (
+    ALWAYS_HUMAN_KEYS,
     BUDGET_CHECK_NAMES,
     DEFAULT_GATE,
+    HUMAN_KEY_PREFIXES,
     ArenaItemScore,
     GateConfig,
     GateDecision,
+    PromotionVerdict,
     QualityEval,
+    classify_change_tier,
     decide_promotion,
+    harness_changed_keys,
     paired_bootstrap_p_value,
     quality_checks,
     score_quality,
@@ -76,6 +81,7 @@ from .types import (
 )
 
 __all__ = [
+    "ALWAYS_HUMAN_KEYS",
     "BEGIN_DATA",
     "BUDGET_CHECK_NAMES",
     "DEFAULT_BUDGETS",
@@ -83,6 +89,7 @@ __all__ = [
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_WEIGHTS",
     "END_DATA",
+    "HUMAN_KEY_PREFIXES",
     "Answer",
     "ArenaItemScore",
     "ChatProvider",
@@ -111,6 +118,7 @@ __all__ = [
     "ParseError",
     "Prompt",
     "PromptConfig",
+    "PromotionVerdict",
     "ProviderError",
     "ProviderName",
     "QualityEval",
@@ -129,6 +137,7 @@ __all__ = [
     "chunk",
     "chunk_hash",
     "cite",
+    "classify_change_tier",
     "decide_promotion",
     "deterministic_checks",
     "embed",
@@ -136,6 +145,7 @@ __all__ = [
     "evaluator_config_hash",
     "fact_present",
     "generate",
+    "harness_changed_keys",
     "judge_item",
     "load_rubric",
     "paired_bootstrap_p_value",
