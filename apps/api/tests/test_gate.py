@@ -9,7 +9,7 @@ import json
 import uuid
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from app.kernel import (
@@ -391,6 +391,7 @@ def test_without_a_diff_the_gate_fails_safe_to_the_queue() -> None:
 # ── the amendment-1 property: environmental noise cannot promote ─────────────
 
 
+@settings(deadline=None)  # each example runs a full 2000-iteration bootstrap
 @given(
     latencies=st.lists(st.integers(min_value=0, max_value=25_000), min_size=8, max_size=8),
     costs=st.lists(st.floats(min_value=0.0, max_value=0.04), min_size=8, max_size=8),
@@ -412,6 +413,7 @@ def test_latency_and_cost_noise_can_never_produce_significance(
     assert decision.promote is False
 
 
+@settings(deadline=None)  # each example runs a full 2000-iteration bootstrap
 @given(
     deltas=st.lists(st.floats(min_value=-0.5, max_value=0.5), min_size=5, max_size=12),
 )

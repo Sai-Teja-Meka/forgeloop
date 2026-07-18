@@ -27,9 +27,13 @@ test("timeline ticks, tick evidence, queue approval, version increment", async (
   await expect(page.getByText(/named a missed source/).first()).toBeVisible();
 
   // The single review-queue surface lives on the Loop page; Evolution links to it.
+  // Generous timeout: `next dev` compiles the Loop route on first visit.
   await page.getByTestId("queue-link").click();
-  await expect(page).toHaveURL(new RegExp(`/workspaces/${seed.workspace_id}/loop#review-queue$`));
-  await expect(page.locator("#review-queue")).toBeVisible();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${seed.workspace_id}/loop#review-queue$`),
+    { timeout: 30_000 },
+  );
+  await expect(page.locator("#review-queue")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Approve & activate" }).click();
 
   // The queue entry is consumed...
