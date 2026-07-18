@@ -93,6 +93,14 @@ self-improvement loop can never modify.
   `generation.provider`/`generation.model` swap always queues for a human.
   The gate diffs the STORED harness pair, never the post-override effective
   pair, so an env override can't mask a provider/model change.
+- External traces (`source='external'`, the /traces/ingest wedge) are
+  MINABLE, never REPLAYABLE. The miner clusters them as weakness fuel via
+  user feedback — the uncited-answer check stays pipeline-only, because
+  citations are our pipeline's contract, not the foreign agent's. The
+  arena's shadow-sampler (`loop.exemplar_replays`) excludes them from every
+  replay set: an incumbent replay of a foreign prompt can never reproduce
+  its stored hash, so selecting one would abort every run by construction.
+  Do NOT "fix" an all-external arena by skipping the fidelity check.
 - Temporally inert (ingest-time) keys: `chunking.*` applies at INGEST time,
   so a validation arena that replays queries against an already-ingested
   corpus can never observe chunking changes. The sidecar classifies every

@@ -92,13 +92,22 @@ async def test_malformed_external_traces_are_422(
         assert response.status_code == 422, payload
 
 
-async def test_external_traces_are_not_mined(rag: RagFakes, make_client: ClientFactory) -> None:
-    """A down-voted external trace must not become loop fuel yet: its prompt
-    can never survive the arena's incumbent replay-fidelity check."""
+async def test_a_downvoted_external_trace_is_mined_as_fuel_but_never_replayed(
+    rag: RagFakes, make_client: ClientFactory
+) -> None:
+    """The doctrine, end to end: external traces are MINABLE (clusterable text
+    + feedback -> a weakness report) but never REPLAYABLE (the shadow-sampler
+    leaves them out of the arena, which therefore neither aborts on their
+    foreign prompt hash nor counts them as evidence)."""
     org = _org()
     client = make_client(org)
     await set_org_plan(org, "pro")
     workspace_id = await _workspace(client)
+    golden = await client.post(
+        f"/workspaces/{workspace_id}/golden-items", json={"question": "How is it powered?"}
+    )
+    assert golden.status_code == 201
+
     created = await client.post(
         f"/workspaces/{workspace_id}/traces/ingest",
         json={"query": "external weak?", "answer": "wrong external answer"},
@@ -114,4 +123,16 @@ async def test_external_traces_are_not_mined(rag: RagFakes, make_client: ClientF
     run = (
         await client.get(f"/workspaces/{workspace_id}/loop/runs/{started.json()['id']}")
     ).json()
-    assert run["status"] == "no_weakness"  # the external trace was invisible
+
+    # FUEL: the external down-vote MUST yield a mined weakness...
+    [report] = (await client.get(f"/workspaces/{workspace_id}/weakness-reports")).json()
+    assert report["kind"] == "wrong_answer"
+    [exemplar] = report["exemplars"]
+    assert exemplar["query_text"] == "external weak?"
+    assert exemplar["source"] == "external"
+
+    # ...but NEVER EVIDENCE: the arena ran on the golden item alone (n=1, so
+    # the gate rejects for sample size) and never touched the foreign prompt -
+    # no fidelity abort, no external replay in the verdict.
+    assert run["status"] == "rejected", run.get("error")
+    assert run["verdict"]["item_count"] == 1

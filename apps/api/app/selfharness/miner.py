@@ -2,8 +2,15 @@
 
 Reads the ledger, never document text. Only traces recorded under the CURRENT
 active harness version are mined — the loop fixes the configuration that is
-running, and the arena's replay-fidelity check (recomputed prompt hashes)
-would rightly abort on traces from an older harness anyway.
+running.
+
+External traces (the /traces/ingest wedge) are FUEL here: clusterable query
+text plus user feedback, mined exactly like our own rows. They classify only
+through feedback, though — the uncited-answer check is our pipeline's
+citation contract, not a promise foreign agents ever made. What external
+traces are NOT is evidence: the arena's shadow-sampler (loop.exemplar_replays)
+never selects them for replay, because an incumbent replay of a foreign
+prompt cannot reproduce its stored hash.
 
 Snapshot doctrine: exemplars copy query text and answer summaries out of the
 trace rows. Trace ids ride along as debugging breadcrumbs only; the retention
@@ -17,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Trace, TraceFeedback, WeaknessKind, WeaknessReport, Workspace
+from app.models import Trace, TraceFeedback, TraceSource, WeaknessKind, WeaknessReport, Workspace
 
 # Enough exemplars to pair with the golden set in the arena without letting
 # one weakness kind dominate the replay budget.
@@ -45,12 +52,16 @@ _KIND_SUMMARIES: dict[WeaknessKind, str] = {
 
 
 class WeaknessExemplar(BaseModel, frozen=True):
-    """A snapshot of one weak trace. trace_id is a breadcrumb, not a reference."""
+    """A snapshot of one weak trace. trace_id is a breadcrumb, not a reference.
+
+    `source` decides replayability downstream: pipeline exemplars may enter
+    the arena; external ones are fuel only (pre-0009 rows default pipeline)."""
 
     trace_id: uuid.UUID
     query_text: str
     answer_summary: str
     prompt_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source: TraceSource = "pipeline"
     rating: Literal["up", "down"] | None = None
     correction: str | None = None
     missed_source: str | None = None
@@ -63,13 +74,16 @@ class MinedWeakness(BaseModel, frozen=True):
 
 
 def classify_trace(trace: Trace, down: TraceFeedback | None) -> WeaknessKind | None:
-    """Most-specific signal wins; a healthy trace classifies as None."""
+    """Most-specific signal wins; a healthy trace classifies as None.
+
+    External traces classify through FEEDBACK only: the uncited-answer check
+    is our pipeline's citation contract, which foreign agents never signed."""
     if down is not None:
         if down.missed_source:
             return "retrieval_miss"
         if down.correction:
             return "wrong_answer"
-    if not trace.citations:
+    if trace.source == "pipeline" and not trace.citations:
         return "uncited_answer"
     if down is not None:
         return "thumbs_down"
@@ -82,6 +96,7 @@ def _exemplar(trace: Trace, down: TraceFeedback | None) -> WeaknessExemplar:
         query_text=trace.raw_query,
         answer_summary=trace.answer[:MAX_ANSWER_SUMMARY_CHARS],
         prompt_hash=trace.prompt_hash,
+        source="external" if trace.source == "external" else "pipeline",
         rating="down" if down is not None else None,
         correction=down.correction if down is not None else None,
         missed_source=down.missed_source if down is not None else None,
@@ -100,11 +115,8 @@ async def mine_weaknesses(
                 .where(
                     Trace.workspace_id == workspace.id,
                     Trace.harness_version == harness_version,
-                    # External (ingested) traces stay out of mining until the
-                    # arena can shadow-replay foreign agents: their prompts
-                    # would fail the incumbent replay-fidelity check by
-                    # construction, aborting every run.
-                    Trace.source == "pipeline",
+                    # External traces are deliberately IN: minable fuel. The
+                    # replay exclusion happens at the shadow-sampler, not here.
                 )
                 .order_by(Trace.created_at.desc(), Trace.id)
                 .limit(MINE_TRACE_LIMIT)

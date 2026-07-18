@@ -221,9 +221,12 @@ revocable; managed on each workspace's Keys page) grant programmatic access
 to exactly two routes: `POST /query` and `POST /traces/ingest`. The ingest
 endpoint is the wedge: it accepts EXTERNAL execution traces conforming to
 our trace schema, so any agent's executions can enter the ledger (browsable,
-feedback-able, canonizable — excluded from mining until the arena can replay
-foreign agents). The web app's **Billing** page shows plan + usage bars and
-drives Stripe Checkout/portal; **Settings** shows the org at a glance.
+feedback-able, canonizable). External traces are **minable, never
+replayable**: the miner clusters them as weakness fuel via user feedback,
+while the arena's shadow-sampler excludes them from replay sets — a foreign
+prompt can never survive the incumbent replay-fidelity check. The web app's
+**Billing** page shows plan + usage bars and drives Stripe Checkout/portal;
+**Settings** shows the org at a glance.
 
 ## Layout
 

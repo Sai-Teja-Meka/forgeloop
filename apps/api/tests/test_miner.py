@@ -9,10 +9,13 @@ from app.selfharness.miner import MAX_ANSWER_SUMMARY_CHARS, _exemplar, classify_
 HASH = "d" * 64
 
 
-def trace(*, citations: bool = True, answer: str = "It is so [1].") -> Trace:
+def trace(
+    *, citations: bool = True, answer: str = "It is so [1].", source: str = "pipeline"
+) -> Trace:
     return Trace(
         id=uuid.uuid4(),
         workspace_id=uuid.uuid4(),
+        source=source,
         harness_version=1,
         mode="docs_qa",
         raw_query="how?",
@@ -65,6 +68,26 @@ def test_an_uncited_answer_is_a_weakness_even_without_feedback() -> None:
 
 def test_a_healthy_trace_classifies_as_none() -> None:
     assert classify_trace(trace(), None) is None
+
+
+def test_external_traces_are_fuel_via_feedback() -> None:
+    """The doctrine: external = minable. Feedback signals classify normally."""
+    external = trace(source="external")
+    assert classify_trace(external, down(correction="wrong")) == "wrong_answer"
+    assert classify_trace(external, down(missed_source="the wiki")) == "retrieval_miss"
+    assert classify_trace(external, down()) == "thumbs_down"
+
+
+def test_the_uncited_answer_contract_is_pipeline_only() -> None:
+    """No feedback, no citations: our pipeline broke its citation contract;
+    a foreign agent never made that promise."""
+    assert classify_trace(trace(citations=False), None) == "uncited_answer"
+    assert classify_trace(trace(citations=False, source="external"), None) is None
+
+
+def test_exemplars_snapshot_the_source() -> None:
+    assert _exemplar(trace(source="external"), down()).source == "external"
+    assert _exemplar(trace(), down()).source == "pipeline"
 
 
 def test_exemplars_snapshot_and_truncate() -> None:

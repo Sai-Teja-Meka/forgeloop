@@ -12,7 +12,7 @@ immutable and rollback remains one pointer move.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import structlog
 from sqlalchemy import select
@@ -37,13 +37,31 @@ from app.kernel import (
 )
 from app.models import GoldenItem, HarnessProposal, LoopRun, Workspace
 from app.selfharness.arena import ArenaFidelityError, ReplaySpec, run_arena
-from app.selfharness.miner import mine_weaknesses, persist_weakness_report
+from app.selfharness.miner import WeaknessExemplar, mine_weaknesses, persist_weakness_report
 from app.selfharness.proposer import propose
 from app.settings import get_settings
 
 log = structlog.get_logger()
 
 ProviderFactory = Callable[[ProviderName], ChatProvider]
+
+
+def exemplar_replays(exemplars: Sequence[WeaknessExemplar]) -> list[ReplaySpec]:
+    """The shadow-sampler's exemplar half: PIPELINE traces only.
+
+    External traces are fuel (minable), never evidence (replayable): an
+    incumbent replay of a foreign agent's prompt cannot reproduce its stored
+    hash, so selecting one would abort every arena run by construction.
+    """
+    return [
+        ReplaySpec(
+            query_id=f"trace:{exemplar.trace_id}",
+            spec=GoldenSpec(item_id=exemplar.trace_id, question=exemplar.query_text),
+            trace_prompt_hash=exemplar.prompt_hash,
+        )
+        for exemplar in exemplars
+        if exemplar.source == "pipeline"
+    ]
 
 
 def _golden_replay(item: GoldenItem) -> ReplaySpec:
@@ -177,14 +195,9 @@ async def _execute(
         .scalars()
         .all()
     )
-    replays = [_golden_replay(item) for item in golden_items] + [
-        ReplaySpec(
-            query_id=f"trace:{exemplar.trace_id}",
-            spec=GoldenSpec(item_id=exemplar.trace_id, question=exemplar.query_text),
-            trace_prompt_hash=exemplar.prompt_hash,
-        )
-        for exemplar in primary.exemplars
-    ]
+    replays = [_golden_replay(item) for item in golden_items] + exemplar_replays(
+        primary.exemplars
+    )
 
     effective_candidate = apply_settings_overrides(proposal.candidate)
     settings = get_settings()

@@ -214,6 +214,36 @@ async def test_candidate_prompts_are_not_fidelity_checked() -> None:
     assert outcome.decision.item_count == 1
 
 
+def test_the_shadow_sampler_never_selects_external_exemplars() -> None:
+    """Fuel, never evidence: external exemplars must not reach the replay set."""
+    from app.selfharness.loop import exemplar_replays
+    from app.selfharness.miner import WeaknessExemplar
+
+    pipeline_id, external_id = uuid.uuid4(), uuid.uuid4()
+    exemplars = [
+        WeaknessExemplar(
+            trace_id=pipeline_id,
+            query_text="ours?",
+            answer_summary="a",
+            prompt_hash="a" * 64,
+            source="pipeline",
+        ),
+        WeaknessExemplar(
+            trace_id=external_id,
+            query_text="theirs?",
+            answer_summary="b",
+            prompt_hash="b" * 64,
+            source="external",
+        ),
+    ]
+    specs = exemplar_replays(exemplars)
+    assert [spec.query_id for spec in specs] == [f"trace:{pipeline_id}"]
+    assert all(str(external_id) not in spec.query_id for spec in specs)
+    # The selected pipeline exemplar keeps its fidelity hash; nothing carries
+    # the foreign one.
+    assert specs[0].trace_prompt_hash == "a" * 64
+
+
 async def test_zero_or_duplicate_replays_are_refused() -> None:
     with pytest.raises(ArenaError, match="zero"):
         await arena([])
