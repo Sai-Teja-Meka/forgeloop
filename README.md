@@ -184,6 +184,25 @@ Artifacts are browsable (`GET …/loop/runs`, `…/weakness-reports`,
 verdicts (tier, p-value, mean delta, budget gates, canon regressions), mined
 weaknesses, and the review queue with approve/reject.
 
+## The Evolution page
+
+Versioning-as-entropy is the product's signature, and **Evolution** is its
+demo screen: time is measured in version ticks (validated improvements),
+never calendar dates — those appear only as small secondary labels. Each tick
+is a card: what changed (key-level diff), why (weakness pattern + rationale),
+the arena evidence (quality delta, p-value, budgets, canon), and who landed
+it (loop / human-approved / manual edit). Above the timeline: the eval-score
+curve across versions and a weakness heatmap (kind × pipeline stage, sized in
+exemplars). When the loop keeps running without a promotion, the page says so
+— a calm "time is standing still" banner with concrete restarts — and a fresh
+workspace gets a designed zero-state, never a blank page. The review queue
+stays on the Loop page (exactly one queue surface); Evolution links to it.
+
+The page is read-only over the existing APIs. `make e2e` seeds a demo
+workspace (`apps/api/scripts/seed_demo.py`) and drives the acceptance flow
+with Playwright: two ticks render, a tick card opens, a queued proposal is
+approved on the Loop page, and the version clock ticks.
+
 ## Layout
 
 | Path | What it is |
@@ -210,6 +229,7 @@ weaknesses, and the review queue with approve/reject.
 | `make harness-schema` | Regenerate the derived harness JSON Schema from the kernel type |
 | `make dev` | Databases + all dev servers |
 | `make verify` | ruff, mypy, eslint, tsc, pytest, vitest, next build — green or it didn't happen. Builds web into `.next-verify`, so it is safe to run beside a live dev server |
+| `make e2e` | Seeded Playwright run over real api+web: the Evolution demo flow |
 
 ## Auth and tenancy
 
