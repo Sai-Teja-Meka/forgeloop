@@ -12,6 +12,7 @@ from typing import Any
 import structlog
 from app.db import get_engine
 from app.ingest import ingest_document
+from app.selfharness.jobs import run_loop
 from app.traces import cleanup_traces, write_trace
 from arq import cron
 from arq.connections import RedisSettings
@@ -36,7 +37,7 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """arq worker configuration."""
 
-    functions = [health_check, ingest_document, write_trace]
+    functions = [health_check, ingest_document, write_trace, run_loop]
     # Daily retention sweep (FORGELOOP_TRACE_TTL_DAYS); minute pinned off
     # the hour so it never competes with other on-the-hour jobs.
     cron_jobs = [cron(cleanup_traces, hour={4}, minute={17})]

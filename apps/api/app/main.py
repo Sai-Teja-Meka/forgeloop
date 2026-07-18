@@ -10,6 +10,7 @@ from app.routes.evaluate import router as evaluate_router
 from app.routes.golden import router as golden_router
 from app.routes.harness import router as harness_router
 from app.routes.healthz import router as healthz_router
+from app.routes.loop import router as loop_router
 from app.routes.query import router as query_router
 from app.routes.traces import router as traces_router
 from app.routes.workspaces import router as workspaces_router
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.include_router(traces_router)
     app.include_router(golden_router)
     app.include_router(evaluate_router)
+    app.include_router(loop_router)
     return app
 
 

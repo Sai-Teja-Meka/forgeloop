@@ -102,9 +102,9 @@ def rag(bypass_app: FastAPI) -> RagFakes:
     """
     blob = FakeBlobStore()
     embedder = FakeEmbedder()
-    queue = InlineEnqueuer(blob, embedder)
     provider = FakeProvider()
     judge = FakeProvider(reply='{"score": 0.9, "reasons": ["grounded"]}')
+    queue = InlineEnqueuer(blob, embedder, provider, judge)
     bypass_app.dependency_overrides[deps.get_blob_store] = lambda: blob
     bypass_app.dependency_overrides[deps.get_embedder] = lambda: embedder
     bypass_app.dependency_overrides[deps.get_enqueuer] = lambda: queue
