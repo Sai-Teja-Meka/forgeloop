@@ -1,0 +1,18 @@
+{
+  "id": "evt_test_subscription_deleted",
+  "object": "event",
+  "api_version": "2024-06-20",
+  "type": "customer.subscription.deleted",
+  "data": {
+    "object": {
+      "id": "sub_test_123",
+      "object": "subscription",
+      "customer": "cus_test_123",
+      "status": "canceled",
+      "metadata": {
+        "org_id": "org_placeholder",
+        "plan": "pro"
+      }
+    }
+  }
+}

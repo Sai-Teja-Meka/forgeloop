@@ -1,11 +1,13 @@
 """POST /workspaces/{workspace_id}/query — run the RAG pipeline for a workspace."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.adapters.vector_search import PgVectorSearch
+from app.billing.entitlements import Entitled, require_entitlement
 from app.db import SessionDep
 from app.deps import EmbedderDep, EnqueuerDep, ProviderFactoryDep
 from app.harness.service import (
@@ -16,6 +18,7 @@ from app.harness.service import (
 from app.kernel import answer_question
 from app.kernel.errors import ProviderError
 from app.providers.factory import ProviderNotConfiguredError
+from app.ratelimit import rate_limit
 from app.tenancy import WorkspaceDep
 from app.traces import draft_from_result, enqueue_trace
 
@@ -75,6 +78,10 @@ async def query_workspace(
     provider_factory: ProviderFactoryDep,
     enqueuer: EnqueuerDep,
     background: BackgroundTasks,
+    # Every answer records a trace, so the trace cap gates the query itself;
+    # the token bucket rides the same request. Both resolve tenancy first.
+    entitled: Annotated[Entitled, Depends(require_entitlement("record_trace"))],
+    rate_limited: Annotated[None, Depends(rate_limit("query"))],
 ) -> QueryOut:
     try:
         active, harness_version = await load_active_harness(session, workspace)

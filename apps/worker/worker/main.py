@@ -12,7 +12,7 @@ from typing import Any
 import structlog
 from app.db import get_engine
 from app.ingest import ingest_document
-from app.selfharness.jobs import run_loop
+from app.selfharness.jobs import run_loop, schedule_free_loops
 from app.traces import cleanup_traces, write_trace
 from arq import cron
 from arq.connections import RedisSettings
@@ -39,8 +39,12 @@ class WorkerSettings:
 
     functions = [health_check, ingest_document, write_trace, run_loop]
     # Daily retention sweep (FORGELOOP_TRACE_TTL_DAYS); minute pinned off
-    # the hour so it never competes with other on-the-hour jobs.
-    cron_jobs = [cron(cleanup_traces, hour={4}, minute={17})]
+    # the hour so it never competes with other on-the-hour jobs. The weekly
+    # sweep is the free plan's only loop: scheduled, never on demand.
+    cron_jobs = [
+        cron(cleanup_traces, hour={4}, minute={17}),
+        cron(schedule_free_loops, weekday={6}, hour={5}, minute={23}, timeout=3600),
+    ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_shutdown = on_shutdown
     # The first ingest may download the ~130 MB embedding model; be generous.

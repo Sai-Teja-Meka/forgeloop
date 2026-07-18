@@ -58,6 +58,14 @@ MANUAL_TENANCY_TESTS: dict[str, str] = {
     "POST /traces/{trace_id}/feedback": (
         "tests/test_trace_feedback_api.py::test_feedback_on_a_foreign_trace_is_404"
     ),
+    # Billing acts only on the caller's own org; the test proves no bleed.
+    "GET /billing": "tests/test_billing_api.py::test_billing_is_isolated_per_org",
+    "GET /billing/plans": "tests/test_billing_api.py::test_billing_is_isolated_per_org",
+    "POST /billing/checkout": "tests/test_billing_api.py::test_checkout_uses_the_callers_org",
+    "POST /billing/portal": "tests/test_billing_api.py::test_portal_requires_a_billing_account",
+    # Webhooks authenticate via Stripe signatures, not user JWTs; org
+    # resolution comes from signed event payloads only.
+    "POST /webhooks/stripe": "tests/test_billing_api.py::test_webhook_rejects_bad_signatures",
 }
 
 

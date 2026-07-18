@@ -12,6 +12,7 @@ import yaml
 
 from app.kernel import Prompt
 from app.selfharness.proposer import GROUNDING_RULE
+from tests.billing_helpers import set_org_plan
 from tests.conftest import ClientFactory, RagFakes
 
 CORPUS = Path(__file__).parent / "fixtures" / "corpus"
@@ -75,7 +76,9 @@ async def test_soul_a_crippled_harness_heals_itself(
     """The soul test - the product's full claim in one flow: crippled harness
     -> loop run -> AUTO-promotion (knob-only, no human) -> the workspace's
     version ticks -> the eval score strictly improves."""
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")
     workspace_id = await _fixture_workspace(client)
     # Grow the corpus past top_k=5 (3 fixture docs + 4 extras = 7 single-chunk
     # documents) so widening retrieval can actually change the prompt.
@@ -161,7 +164,9 @@ async def _queue_a_prompt_proposal(
 async def test_a_prompt_change_queues_for_a_human_and_approval_lands_it(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "team")
     workspace_id = await _fixture_workspace(client)
     run = await _queue_a_prompt_proposal(rag, client, workspace_id)
 
@@ -211,7 +216,9 @@ async def test_a_prompt_change_queues_for_a_human_and_approval_lands_it(
 async def test_a_queued_proposal_can_be_rejected_by_the_human(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "team")
     workspace_id = await _fixture_workspace(client)
     run = await _queue_a_prompt_proposal(rag, client, workspace_id)
     assert run["status"] == "queued_for_human", run.get("error")
@@ -232,7 +239,9 @@ async def test_a_queued_proposal_can_be_rejected_by_the_human(
 async def test_approving_a_proposal_after_the_workspace_moved_on_is_409(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "team")
     workspace_id = await _fixture_workspace(client)
     run = await _queue_a_prompt_proposal(rag, client, workspace_id)
     assert run["status"] == "queued_for_human", run.get("error")
@@ -258,7 +267,9 @@ async def test_approving_a_proposal_after_the_workspace_moved_on_is_409(
 async def test_no_quality_delta_is_rejected_and_nothing_activates(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")
     workspace_id = await _fixture_workspace(client)
     # Missed-source downvotes -> retrieval_miss -> top_k widening. The fake
     # provider answers identically either way: no delta, no promotion.
@@ -285,7 +296,9 @@ async def test_no_quality_delta_is_rejected_and_nothing_activates(
 async def test_a_corpus_change_after_tracing_aborts_on_fidelity(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")
     workspace_id = await _fixture_workspace(client)
     question = "Where exactly is the western dock ledger stored?"
     await _downvoted_traces(
@@ -311,7 +324,9 @@ async def test_a_corpus_change_after_tracing_aborts_on_fidelity(
 async def test_a_quiet_workspace_mines_no_weakness(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")
     response = await client.post("/workspaces", json={"name": "quiet", "mode": "docs_qa"})
     workspace_id = response.json()["id"]
     run = await _run_loop(client, workspace_id)
@@ -323,7 +338,9 @@ async def test_a_second_concurrent_run_is_409(rag: RagFakes, make_client: Client
     from app.db import get_sessionmaker
     from app.models import LoopRun
 
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")
     response = await client.post("/workspaces", json={"name": "busy", "mode": "docs_qa"})
     workspace_id = response.json()["id"]
     async with get_sessionmaker()() as session:
@@ -336,7 +353,9 @@ async def test_a_second_concurrent_run_is_409(rag: RagFakes, make_client: Client
 async def test_runs_list_newest_first_and_foreign_runs_404(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")
     response = await client.post("/workspaces", json={"name": "list", "mode": "docs_qa"})
     workspace_id = response.json()["id"]
     first = await _run_loop(client, workspace_id)

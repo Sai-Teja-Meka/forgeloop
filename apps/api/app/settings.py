@@ -51,6 +51,16 @@ class Settings(BaseSettings):
     judge_provider: ProviderName = "ollama"
     judge_model: str = "llama3.2"
 
+    # --- Billing (Stripe) ---
+    # All optional: without them the API runs free-plan-only (checkout/portal
+    # return 503) and the webhook rejects everything unsigned.
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_price_pro: str | None = None
+    stripe_price_team: str | None = None
+    # Where Checkout/Portal send the browser back to.
+    web_base_url: str = "http://localhost:3000"
+
     @property
     def clerk_jwks_url(self) -> str | None:
         if self.clerk_issuer is None:

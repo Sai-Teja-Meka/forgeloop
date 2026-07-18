@@ -1,0 +1,32 @@
+{
+  "id": "evt_test_subscription_updated",
+  "object": "event",
+  "api_version": "2024-06-20",
+  "type": "customer.subscription.updated",
+  "data": {
+    "object": {
+      "id": "sub_test_123",
+      "object": "subscription",
+      "customer": "cus_test_123",
+      "status": "active",
+      "metadata": {
+        "org_id": "org_placeholder",
+        "plan": "pro"
+      },
+      "current_period_start": 1767225600,
+      "current_period_end": 1769904000,
+      "items": {
+        "object": "list",
+        "data": [
+          {
+            "object": "subscription_item",
+            "quantity": 1,
+            "price": {
+              "id": "price_test_pro"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

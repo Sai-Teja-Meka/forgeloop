@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import structlog
 from pydantic import BaseModel, Field
-from sqlalchemy import CursorResult, delete
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_sessionmaker
@@ -116,6 +116,16 @@ async def enqueue_trace(enqueuer: Enqueuer, draft: TraceDraft) -> None:
 
 
 async def run_write_trace(draft: TraceDraft, session: AsyncSession) -> uuid.UUID:
+    # Metering rides the write: the org's counter moves with the row, in the
+    # same transaction, keyed to the org's current billing period.
+    from app.billing.entitlements import increment_usage
+
+    org_id = (
+        await session.execute(
+            select(Workspace.org_id).where(Workspace.id == draft.workspace_id)
+        )
+    ).scalar_one()
+    await increment_usage(session, org_id, "traces")
     row = Trace(
         workspace_id=draft.workspace_id,
         harness_version=draft.harness_version,

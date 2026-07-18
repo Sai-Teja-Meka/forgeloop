@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.adapters.blob import BlobStore, LocalBlobStore
+from app.billing.stripe_gateway import LiveStripeGateway, StripeGateway
 from app.kernel.ports import ChatProvider, Embedder
 from app.kernel.types import ProviderName
 from app.providers.factory import create_provider
@@ -17,6 +18,10 @@ from app.queue import ArqEnqueuer, Enqueuer
 from app.settings import get_settings
 
 ProviderFactory = Callable[[ProviderName], ChatProvider]
+
+# A factory, not an instance: construction validates configuration and must
+# raise inside the route's try (503), never during dependency resolution (500).
+StripeGatewayFactory = Callable[[], StripeGateway]
 
 
 def get_embedder() -> Embedder:
@@ -48,8 +53,13 @@ def get_judge() -> ChatProvider:
     return create_provider(get_settings().judge_provider, get_settings())
 
 
+def get_stripe_gateway_factory() -> StripeGatewayFactory:
+    return lambda: LiveStripeGateway(get_settings())
+
+
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 BlobStoreDep = Annotated[BlobStore, Depends(get_blob_store)]
 EnqueuerDep = Annotated[Enqueuer, Depends(get_enqueuer)]
 ProviderFactoryDep = Annotated[ProviderFactory, Depends(get_provider_factory)]
 JudgeDep = Annotated[ChatProvider, Depends(get_judge)]
+StripeGatewayDep = Annotated[StripeGatewayFactory, Depends(get_stripe_gateway_factory)]

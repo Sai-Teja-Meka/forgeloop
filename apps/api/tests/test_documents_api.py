@@ -3,6 +3,7 @@
 import uuid
 from pathlib import Path
 
+from tests.billing_helpers import set_org_plan
 from tests.conftest import ClientFactory, RagFakes
 
 CORPUS = Path(__file__).parent / "fixtures" / "corpus"
@@ -96,7 +97,9 @@ async def test_upload_rejects_oversize_file(
 async def test_listing_is_scoped_to_the_workspace(
     rag: RagFakes, make_client: ClientFactory
 ) -> None:
-    client = make_client(_org())
+    org = _org()
+    client = make_client(org)
+    await set_org_plan(org, "pro")  # free caps at one workspace
     ws_a = await _create_workspace(client)
     ws_b = await _create_workspace(client)
 

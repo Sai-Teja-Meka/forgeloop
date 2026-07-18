@@ -2,12 +2,14 @@
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from app.auth import CurrentUserDep
+from app.billing.entitlements import Entitled, require_entitlement
 from app.db import SessionDep
 from app.harness.service import seed_harness_v1
 from app.models import Workspace
@@ -48,7 +50,13 @@ class WorkspaceOut(BaseModel):
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_workspace(
-    body: WorkspaceCreate, user: CurrentUserDep, session: SessionDep
+    body: WorkspaceCreate,
+    user: CurrentUserDep,
+    session: SessionDep,
+    # Org-scoped: there is no workspace in this path yet to 404 on.
+    entitled: Annotated[
+        Entitled, Depends(require_entitlement("create_workspace", scope="org"))
+    ],
 ) -> WorkspaceOut:
     workspace = Workspace(org_id=user.org_id, name=body.name, mode=body.mode)
     session.add(workspace)

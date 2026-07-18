@@ -7,12 +7,13 @@ the pending run row for polling. Everything else is read-only history.
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
+from app.billing.entitlements import Entitled, increment_usage, require_entitlement
 from app.db import SessionDep
 from app.deps import EnqueuerDep
 from app.harness.service import (
@@ -23,6 +24,7 @@ from app.harness.service import (
     parse_harness,
 )
 from app.models import HarnessProposal, LoopRun, WeaknessReport
+from app.ratelimit import rate_limit
 from app.tenancy import WorkspaceDep
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["loop"])
@@ -71,7 +73,12 @@ class ProposalOut(BaseModel):
 
 @router.post("/loop/run", status_code=status.HTTP_202_ACCEPTED)
 async def start_loop_run(
-    workspace: WorkspaceDep, session: SessionDep, queue: EnqueuerDep
+    workspace: WorkspaceDep,
+    session: SessionDep,
+    queue: EnqueuerDep,
+    # Free gets the weekly scheduled run only; on-demand is a paid feature.
+    entitled: Annotated[Entitled, Depends(require_entitlement("on_demand_loop"))],
+    rate_limited: Annotated[None, Depends(rate_limit("loop_run"))],
 ) -> LoopRunOut:
     try:
         await get_active(session, workspace)
@@ -90,6 +97,7 @@ async def start_loop_run(
         )
     run = LoopRun(workspace_id=workspace.id, status="pending")
     session.add(run)
+    await increment_usage(session, entitled.org_id, "loop_runs")
     await session.flush()
     # Deliberate commit BEFORE enqueue (the session dep normally commits at
     # request end): the worker may pick the job up within milliseconds and
@@ -194,7 +202,10 @@ async def get_proposal(
 
 @router.post("/proposals/{proposal_id}/approve")
 async def approve_proposal(
-    proposal_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+    proposal_id: uuid.UUID,
+    workspace: WorkspaceDep,
+    session: SessionDep,
+    entitled: Annotated[Entitled, Depends(require_entitlement("review_proposals"))],
 ) -> ProposalOut:
     """Consume the review queue: land a gate-passed, human-tier proposal.
 
@@ -230,7 +241,10 @@ async def approve_proposal(
 
 @router.post("/proposals/{proposal_id}/reject")
 async def reject_proposal(
-    proposal_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+    proposal_id: uuid.UUID,
+    workspace: WorkspaceDep,
+    session: SessionDep,
+    entitled: Annotated[Entitled, Depends(require_entitlement("review_proposals"))],
 ) -> ProposalOut:
     row = await _proposal_or_404(session, workspace.id, proposal_id)
     if row.status != "pending_review":

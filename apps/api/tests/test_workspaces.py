@@ -2,6 +2,7 @@
 
 import uuid
 
+from tests.billing_helpers import set_org_plan
 from tests.conftest import ClientFactory
 
 
@@ -28,6 +29,7 @@ async def test_create_and_get_workspace(make_client: ClientFactory) -> None:
 async def test_list_is_scoped_to_own_org(make_client: ClientFactory) -> None:
     org_a, org_b = _org(), _org()
     a, b = make_client(org_a), make_client(org_b)
+    await set_org_plan(org_a, "pro")  # free caps at one workspace
 
     await a.post("/workspaces", json={"name": "A-1"})
     await a.post("/workspaces", json={"name": "A-2"})

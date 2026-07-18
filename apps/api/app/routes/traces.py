@@ -6,16 +6,18 @@ the trace to its workspace and requiring the caller's org — a foreign trace is
 a 404, indistinguishable from a missing one.
 """
 
+import hashlib
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.auth import CurrentUserDep
+from app.billing.entitlements import Entitled, increment_usage, require_entitlement
 from app.db import SessionDep
 from app.golden import draft_regression
 from app.models import FeedbackRating, Trace, TraceFeedback, Workspace
@@ -96,6 +98,90 @@ def _summary(trace: Trace, ratings: dict[FeedbackRating, int]) -> TraceSummaryOu
         cost_usd=trace.cost_usd,
         ratings=ratings,
     )
+
+
+class ExternalRetrievedRef(BaseModel):
+    chunk_id: uuid.UUID
+    score: float
+
+
+class ExternalCitation(BaseModel):
+    marker: int = Field(ge=1)
+    chunk_id: uuid.UUID
+    claim: str = Field(min_length=1, max_length=2000)
+
+
+class ExternalTraceIn(BaseModel):
+    """One EXTERNAL execution trace, conforming to our trace schema.
+
+    The wedge: any agent can stream its traces here, so the loop's miner and
+    (eventually) arena work on more than our own pipeline's executions.
+    """
+
+    query: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1)
+    rewritten_query: str | None = Field(default=None, max_length=2000)
+    # The submitter's own prompt fingerprint; derived from content if absent.
+    prompt_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    retrieved: list[ExternalRetrievedRef] = Field(default=[], max_length=50)
+    citations: list[ExternalCitation] = Field(default=[], max_length=50)
+    provider: str = Field(default="external", max_length=16)
+    model: str = Field(default="external", max_length=100)
+    tokens_in: int = Field(default=0, ge=0)
+    tokens_out: int = Field(default=0, ge=0)
+    cost_usd: float = Field(default=0.0, ge=0.0)
+    latency_ms: int = Field(default=0, ge=0)
+
+
+class IngestedTraceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    source: str
+    harness_version: int
+    created_at: datetime
+
+
+@router.post("/workspaces/{workspace_id}/traces/ingest", status_code=status.HTTP_201_CREATED)
+async def ingest_external_trace(
+    body: ExternalTraceIn,
+    workspace: WorkspaceDep,
+    session: SessionDep,
+    entitled: Annotated[Entitled, Depends(require_entitlement("record_trace"))],
+) -> IngestedTraceOut:
+    """Accept one external trace (API-key or session auth). source='external'
+    keeps these rows out of the miner until the arena can replay foreign
+    agents; everything else (feedback, canonize, retention) treats them as
+    first-class traces."""
+    prompt_hash = body.prompt_hash or hashlib.sha256(
+        f"external\0{body.query}\0{body.answer}".encode()
+    ).hexdigest()
+    trace = Trace(
+        workspace_id=workspace.id,
+        harness_version=workspace.active_harness_version,
+        mode="external",
+        source="external",
+        raw_query=body.query,
+        rewritten_query=body.rewritten_query or body.query,
+        retrieved=[{"chunk_id": str(r.chunk_id), "score": r.score} for r in body.retrieved],
+        prompt_hash=prompt_hash,
+        answer=body.answer,
+        citations=[
+            {"marker": c.marker, "chunk_id": str(c.chunk_id), "claim": c.claim}
+            for c in body.citations
+        ],
+        provider=body.provider,
+        model=body.model,
+        tokens_in=body.tokens_in,
+        tokens_out=body.tokens_out,
+        cost_usd=body.cost_usd,
+        latency_ms=body.latency_ms,
+    )
+    session.add(trace)
+    await increment_usage(session, entitled.org_id, "traces")
+    await session.flush()
+    return IngestedTraceOut.model_validate(trace)
 
 
 @router.get("/workspaces/{workspace_id}/traces")

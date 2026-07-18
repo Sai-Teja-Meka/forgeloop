@@ -100,6 +100,11 @@ async def mine_weaknesses(
                 .where(
                     Trace.workspace_id == workspace.id,
                     Trace.harness_version == harness_version,
+                    # External (ingested) traces stay out of mining until the
+                    # arena can shadow-replay foreign agents: their prompts
+                    # would fail the incumbent replay-fidelity check by
+                    # construction, aborting every run.
+                    Trace.source == "pipeline",
                 )
                 .order_by(Trace.created_at.desc(), Trace.id)
                 .limit(MINE_TRACE_LIMIT)
