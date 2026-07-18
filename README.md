@@ -143,6 +143,43 @@ never comparable, enforced in code. The rubric itself is sha256-pinned by
 The web app's **Evaluation** page manages the golden set, the review queue,
 and the report history.
 
+## The self-improvement loop
+
+`POST /workspaces/{id}/loop/run` enqueues one full pass onto the worker
+(bulk replays never run on the request path): **mine** → **propose** →
+**arena** → **gate**.
+
+- **Mine** — recent traces of the ACTIVE harness version are classified
+  (`retrieval_miss`, `wrong_answer`, `uncited_answer`, `thumbs_down`) into
+  `weakness_reports` whose exemplars SNAPSHOT query text, answer summaries,
+  and prompt hashes — trace ids inside are breadcrumbs, never dependencies.
+- **Propose** — heuristics turn the top weakness into one bounded harness
+  change. `harness.inert.json` is law: globally inert knobs, conditionally
+  inert knobs under their condition (evaluated against the EFFECTIVE
+  post-override harness), and `applies_at: ingest` keys are all excluded.
+  Every candidate revalidates through the kernel `Harness` whitelist.
+- **Arena** — candidate and incumbent replay the active golden set plus the
+  weakness exemplars INTERLEAVED (A,B,A,B…, same machine, same session) after
+  one unmeasured warm-up pair, both sides built through the same
+  settings-override path production queries use. Before scoring an incumbent
+  replay of a traced query, the prompt is recomputed through `build_prompt`
+  and must reproduce the stored trace hash — a mismatch aborts the run loudly
+  (`status=aborted`), because the corpus or harness moved and the comparison
+  would be fiction.
+- **Gate** (`kernel/gate.py`, inside the seal) — `assert_comparable` on both
+  sides' `evaluator_config_hash` first; then a paired bootstrap on QUALITY
+  components only (budget checks are stripped, so environmental noise can
+  never manufacture significance); canon items get zero-regression
+  protection; latency/cost are separate median pass/fail budget gates
+  measured after warm-up. Promotion appends a new harness version
+  (`created_by="loop"`) and moves the active pointer — rollback stays one
+  click.
+
+Artifacts are browsable (`GET …/loop/runs`, `…/weakness-reports`,
+`…/proposals`) and the web app's per-workspace **Loop** page shows runs,
+verdicts (p-value, mean delta, budget gates, canon regressions), mined
+weaknesses, and proposals.
+
 ## Layout
 
 | Path | What it is |
