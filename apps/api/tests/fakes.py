@@ -3,7 +3,7 @@
 import hashlib
 import math
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from app.kernel.types import (
@@ -81,10 +81,15 @@ class FakeEmbedder:
 
 
 class FakeProvider:
-    """Echoes a canned reply; records every call for assertions."""
+    """Echoes a canned reply; records every call for assertions.
+
+    Arena tests can set `reply_fn` to make the reply depend on the prompt
+    (e.g. answer differently under a candidate harness than the incumbent).
+    """
 
     def __init__(self, reply: str = "It is so [1].", *, name: ProviderName = "ollama") -> None:
         self.reply = reply
+        self.reply_fn: Callable[[Prompt], str] | None = None
         self._name: ProviderName = name
         self.calls: list[dict[str, Any]] = []
 
@@ -98,8 +103,9 @@ class FakeProvider:
         self.calls.append(
             {"prompt": prompt, "model": model, "temperature": temperature, "max_tokens": max_tokens}
         )
+        text = self.reply_fn(prompt) if self.reply_fn is not None else self.reply
         return Answer(
-            text=self.reply,
+            text=text,
             provider=self._name,
             model=model,
             usage=Usage(input_tokens=10, output_tokens=20, cost_usd=0.0, latency_ms=5),
@@ -147,16 +153,24 @@ class FakeBlobStore:
 
 
 class InlineEnqueuer:
-    """Runs ingest jobs synchronously in-process.
+    """Runs ingest, trace, and loop jobs synchronously in-process.
 
     Keeps API tests on the single session event loop (no live arq worker) and
-    exercises the real run_ingest flow. Works because the upload route commits
-    the document row before enqueueing.
+    exercises the real job flows. Works because the routes commit their rows
+    before enqueueing.
     """
 
-    def __init__(self, blob: FakeBlobStore, embedder: FakeEmbedder) -> None:
+    def __init__(
+        self,
+        blob: FakeBlobStore,
+        embedder: FakeEmbedder,
+        provider: "FakeProvider | None" = None,
+        judge: "FakeProvider | None" = None,
+    ) -> None:
         self.blob = blob
         self.embedder = embedder
+        self.provider = provider or FakeProvider()
+        self.judge = judge or FakeProvider(reply='{"score": 0.9, "reasons": ["grounded"]}')
         self.jobs: list[tuple[str, tuple[str, ...]]] = []
 
     async def enqueue(self, job: str, *args: str) -> None:
@@ -168,14 +182,24 @@ class InlineEnqueuer:
         from app.traces import TraceDraft, run_write_trace
 
         self.jobs.append((job, args))
-        assert job in ("ingest_document", "write_trace"), f"unexpected job {job!r}"
+        assert job in ("ingest_document", "write_trace", "run_loop"), f"unexpected job {job!r}"
         async with get_sessionmaker()() as session:
-            # Failures record themselves (document status, loud logs); like
-            # arq, the queue itself swallows the raised error.
+            # Failures record themselves (document status, run status, loud
+            # logs); like arq, the queue itself swallows the raised error.
             with contextlib.suppress(Exception):
                 if job == "ingest_document":
                     await run_ingest(
                         uuid.UUID(args[0]), session=session, blob=self.blob, embedder=self.embedder
+                    )
+                elif job == "run_loop":
+                    from app.selfharness.loop import execute_loop_run
+
+                    await execute_loop_run(
+                        uuid.UUID(args[0]),
+                        session=session,
+                        embedder=self.embedder,
+                        provider_factory=lambda name: self.provider,
+                        judge=self.judge,
                     )
                 else:
                     await run_write_trace(TraceDraft.model_validate_json(args[0]), session)

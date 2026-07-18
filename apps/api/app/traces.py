@@ -19,12 +19,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_sessionmaker
 from app.kernel import build_prompt
-from app.kernel.types import Harness, QueryResult
+from app.kernel.types import Harness, Prompt, QueryResult
 from app.models import Trace, Workspace
 from app.queue import Enqueuer
 from app.settings import get_settings
 
 log = structlog.get_logger()
+
+
+def prompt_fingerprint(prompt: Prompt) -> str:
+    """The canonical prompt hash stored on traces. The arena recomputes it
+    through build_prompt to prove an incumbent replay reproduced the traced
+    prompt exactly (replay fidelity)."""
+    return hashlib.sha256(f"{prompt.system}\0{prompt.user}".encode()).hexdigest()
 
 
 class RetrievedRef(BaseModel, frozen=True):
@@ -80,9 +87,7 @@ def draft_from_result(
         retrieved=tuple(
             RetrievedRef(chunk_id=c.chunk_id, score=c.score) for c in result.chunks
         ),
-        prompt_hash=hashlib.sha256(
-            f"{prompt.system}\0{prompt.user}".encode()
-        ).hexdigest(),
+        prompt_hash=prompt_fingerprint(prompt),
         answer=answer.text,
         citations=tuple(
             CitationRef(marker=c.marker, chunk_id=c.chunk_id, claim=c.claim)
