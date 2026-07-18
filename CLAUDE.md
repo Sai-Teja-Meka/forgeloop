@@ -75,6 +75,24 @@ self-improvement loop can never modify.
   that stores only trace ids dangles after the retention sweep. Treat trace
   ids in long-lived rows as breadcrumbs for debugging, never as data
   dependencies.
+- The TWO-STEP PUSH is the sanctioned ritual for any work containing kernel
+  commits: the `kernel-seal` CI job diffs the WHOLE PUSH RANGE (base...HEAD),
+  so one push carrying both `kernel/` and `selfharness/` commits fails even
+  when every individual commit is clean. Push the kernel commit(s) first
+  (`git push origin <kernel-sha>:master`), then the rest. This range-wide
+  diff is deliberate — it forces kernel changes to land and be reviewable in
+  isolation — and must NOT be weakened to per-commit checks. Corollary:
+  kernel API changes must stay backward compatible for one push, because the
+  first push's CI runs the OLD selfharness against the NEW kernel and must be
+  green (this is why decide_promotion's harness pair is optional and fails
+  safe to queue_for_human).
+- Promotion tiers live INSIDE the sealed gate (kernel/gate.py), not the UI or
+  the loop: decide_promotion returns promote | queue_for_human | reject, and
+  the tier derives from the actual Harness diff computed in the kernel —
+  knob-only changes may land themselves; any `prompt.*` change and any
+  `generation.provider`/`generation.model` swap always queues for a human.
+  The gate diffs the STORED harness pair, never the post-override effective
+  pair, so an env override can't mask a provider/model change.
 - Temporally inert (ingest-time) keys: `chunking.*` applies at INGEST time,
   so a validation arena that replays queries against an already-ingested
   corpus can never observe chunking changes. The sidecar classifies every

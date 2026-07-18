@@ -171,14 +171,18 @@ and the report history.
   components only (budget checks are stripped, so environmental noise can
   never manufacture significance); canon items get zero-regression
   protection; latency/cost are separate median pass/fail budget gates
-  measured after warm-up. Promotion appends a new harness version
-  (`created_by="loop"`) and moves the active pointer — rollback stays one
-  click.
+  measured after warm-up. A passing run then gets a **promotion tier**,
+  classified inside the seal from the actual harness diff: knob-only changes
+  land themselves (verdict `promote` — a new version, `created_by="loop"`,
+  pointer moved); any `prompt.*` change or `generation.provider`/`model` swap
+  returns `queue_for_human` — the proposal parks as `pending_review` until a
+  human `POST …/proposals/{id}/approve`s (or `/reject`s) it. Rollback stays
+  one click either way.
 
 Artifacts are browsable (`GET …/loop/runs`, `…/weakness-reports`,
 `…/proposals`) and the web app's per-workspace **Loop** page shows runs,
-verdicts (p-value, mean delta, budget gates, canon regressions), mined
-weaknesses, and proposals.
+verdicts (tier, p-value, mean delta, budget gates, canon regressions), mined
+weaknesses, and the review queue with approve/reject.
 
 ## Layout
 
