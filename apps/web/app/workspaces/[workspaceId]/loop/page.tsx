@@ -390,7 +390,7 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
           ) : (
             <>
               {proposals.some((proposal) => proposal.status === "pending_review") && (
-                <div className="mb-4">
+                <div className="mb-4 scroll-mt-16" id="review-queue">
                   <p className="mb-1 text-sm font-medium">
                     Review queue — arena-validated, awaiting a human
                   </p>
