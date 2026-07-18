@@ -41,3 +41,8 @@ dev: db-up
 ## can never corrupt it (or be corrupted by it).
 verify:
 	NEXT_DIST_DIR=.next-verify pnpm turbo run lint typecheck test build
+
+## e2e: seeded browser test — Playwright boots api+web, drives the Evolution demo.
+## Needs the dev databases; browsers install once and cache.
+e2e: db-up db-migrate
+	cd apps/web && pnpm exec playwright install chromium && pnpm exec playwright test

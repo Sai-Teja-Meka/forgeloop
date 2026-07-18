@@ -30,3 +30,8 @@ coverage/
 .coverage
 var/
 .DS_Store
+
+# playwright
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/e2e/.seed.json
