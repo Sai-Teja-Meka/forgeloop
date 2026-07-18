@@ -21,6 +21,8 @@ type Proposal = components["schemas"]["ProposalOut"];
 
 /** The kernel GateDecision, as stored verbatim on a finished run. */
 type Verdict = {
+  verdict: "promote" | "queue_for_human" | "reject";
+  changed_keys: string[];
   promote: boolean;
   p_value: number;
   mean_delta: number;
@@ -46,19 +48,30 @@ function StatusBadge({ status }: { status: string }) {
   const tone =
     status === "promoted"
       ? "bg-emerald-100 text-emerald-800"
-      : status === "rejected"
-        ? "bg-amber-100 text-amber-800"
-        : status === "aborted" || status === "error"
-          ? "bg-red-100 text-red-800"
-          : ACTIVE_STATUSES.has(status)
-            ? "bg-blue-100 text-blue-800"
-            : "bg-muted text-muted-foreground";
+      : status === "queued_for_human" || status === "pending_review"
+        ? "bg-violet-100 text-violet-800"
+        : status === "rejected"
+          ? "bg-amber-100 text-amber-800"
+          : status === "aborted" || status === "error"
+            ? "bg-red-100 text-red-800"
+            : ACTIVE_STATUSES.has(status)
+              ? "bg-blue-100 text-blue-800"
+              : "bg-muted text-muted-foreground";
   return <span className={`rounded px-1.5 py-0.5 font-mono text-xs ${tone}`}>{status}</span>;
 }
 
 function VerdictDetail({ verdict }: { verdict: Verdict }) {
   return (
     <div className="mt-2 space-y-1 rounded border p-2 text-xs">
+      <p>
+        verdict: <span className="font-mono font-semibold">{verdict.verdict}</span>
+        {verdict.changed_keys.length > 0 && (
+          <>
+            {" "}
+            · changed: <span className="font-mono">{verdict.changed_keys.join(", ")}</span>
+          </>
+        )}
+      </p>
       <p>
         quality: mean {verdict.incumbent_mean_quality.toFixed(3)} →{" "}
         {verdict.candidate_mean_quality.toFixed(3)} (Δ {verdict.mean_delta >= 0 ? "+" : ""}
@@ -177,7 +190,15 @@ function WeaknessRow({ report }: { report: WeaknessReport }) {
   );
 }
 
-function ProposalRow({ proposal }: { proposal: Proposal }) {
+function ProposalRow({
+  proposal,
+  onApprove,
+  onReject,
+}: {
+  proposal: Proposal;
+  onApprove: (id: string) => void;
+  onReject: (id: string) => void;
+}) {
   const changes = proposal.changes as { key?: string }[];
   return (
     <li className="flex items-center gap-3 border-b px-1 py-2 last:border-b-0">
@@ -187,6 +208,24 @@ function ProposalRow({ proposal }: { proposal: Proposal }) {
         </p>
         <p className="text-muted-foreground truncate text-xs">{proposal.rationale}</p>
       </div>
+      {proposal.status === "pending_review" && (
+        <>
+          <Button
+            variant="outline"
+            className="h-8 px-2 text-xs"
+            onClick={() => onApprove(proposal.id)}
+          >
+            Approve &amp; activate
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-8 px-2 text-xs"
+            onClick={() => onReject(proposal.id)}
+          >
+            Reject
+          </Button>
+        </>
+      )}
       <StatusBadge status={proposal.status} />
     </li>
   );
@@ -233,6 +272,28 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
     const timer = setInterval(() => void refresh(), 4000);
     return () => clearInterval(timer);
   }, [hasActiveRun, refresh]);
+
+  const approveProposal = async (proposalId: string) => {
+    const { response } = await api.POST(
+      "/workspaces/{workspace_id}/proposals/{proposal_id}/approve",
+      {
+        params: { path: { workspace_id: workspaceId, proposal_id: proposalId } },
+        headers: await getHeaders(),
+      },
+    );
+    if (response.status === 409) {
+      setError("This proposal can no longer be approved (already handled, or the workspace moved on).");
+    }
+    await refresh();
+  };
+
+  const rejectProposal = async (proposalId: string) => {
+    await api.POST("/workspaces/{workspace_id}/proposals/{proposal_id}/reject", {
+      params: { path: { workspace_id: workspaceId, proposal_id: proposalId } },
+      headers: await getHeaders(),
+    });
+    await refresh();
+  };
 
   const startRun = async () => {
     setStarting(true);
@@ -317,7 +378,8 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
           <CardTitle className="text-lg">Proposals</CardTitle>
           <CardDescription>
             Bounded by the schema whitelist and the inert-knob sidecar; judged only by the
-            sealed evaluator.
+            sealed evaluator. Knob-only wins land themselves; prompt and provider/model
+            changes wait here for a human — the tier is decided inside the sealed gate.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -326,11 +388,39 @@ function LoopPanel({ workspaceId }: { workspaceId: string }) {
           ) : proposals.length === 0 ? (
             <p className="text-muted-foreground text-sm">No proposals yet.</p>
           ) : (
-            <ul>
-              {proposals.map((proposal) => (
-                <ProposalRow key={proposal.id} proposal={proposal} />
-              ))}
-            </ul>
+            <>
+              {proposals.some((proposal) => proposal.status === "pending_review") && (
+                <div className="mb-4">
+                  <p className="mb-1 text-sm font-medium">
+                    Review queue — arena-validated, awaiting a human
+                  </p>
+                  <ul className="rounded border border-violet-200 bg-violet-50/50">
+                    {proposals
+                      .filter((proposal) => proposal.status === "pending_review")
+                      .map((proposal) => (
+                        <ProposalRow
+                          key={proposal.id}
+                          proposal={proposal}
+                          onApprove={approveProposal}
+                          onReject={rejectProposal}
+                        />
+                      ))}
+                  </ul>
+                </div>
+              )}
+              <ul>
+                {proposals
+                  .filter((proposal) => proposal.status !== "pending_review")
+                  .map((proposal) => (
+                    <ProposalRow
+                      key={proposal.id}
+                      proposal={proposal}
+                      onApprove={approveProposal}
+                      onReject={rejectProposal}
+                    />
+                  ))}
+              </ul>
+            </>
           )}
         </CardContent>
       </Card>
