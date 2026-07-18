@@ -193,6 +193,9 @@ async def _execute(
         workspace.id,
         effective_incumbent,
         effective_candidate,
+        # The ledger pair: the kernel diffs what would actually be stored.
+        stored_incumbent=stored_active,
+        stored_candidate=proposal.candidate,
         embedder=embedder,
         search=PgVectorSearch(session),
         incumbent_provider=provider_factory(effective_incumbent.generation.provider),
@@ -208,7 +211,8 @@ async def _execute(
     run.verdict = decision.model_dump(mode="json")
 
     # ── gate verdict ────────────────────────────────────────────────────────
-    if decision.promote:
+    # The verdict is the seal's final word; the loop only obeys it.
+    if decision.verdict == "promote":
         version_row = await create_version(
             session,
             workspace,
@@ -228,6 +232,15 @@ async def _execute(
             mean_delta=decision.mean_delta,
         )
         await _finish(session, run, "promoted")
+    elif decision.verdict == "queue_for_human":
+        proposal_row.status = "pending_review"
+        log.info(
+            "loop.queued_for_human",
+            loop_run_id=str(run.id),
+            workspace_id=str(workspace.id),
+            changed_keys=list(decision.changed_keys),
+        )
+        await _finish(session, run, "queued_for_human")
     else:
         proposal_row.status = "rejected"
         log.info(

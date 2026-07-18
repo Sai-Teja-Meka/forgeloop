@@ -44,6 +44,11 @@ CANDIDATE = make_harness(
     }
 )
 
+# A knob-only candidate: eligible for the gate's auto-promote tier.
+KNOB_CANDIDATE = make_harness(
+    retrieval={"top_k": 10, "hybrid_alpha": 0.0, "rerank_enabled": False}
+)
+
 
 class TaggedProvider(FakeProvider):
     """Appends its tag to a shared log on every completion, so tests can
@@ -71,17 +76,22 @@ async def arena(
     *,
     incumbent_reply: str = "It is so [1].",
     candidate_reply: str = "It is so [1].",
+    candidate: Any = None,
     order_log: list[str] | None = None,
 ) -> tuple[Any, TaggedProvider, TaggedProvider, FakeProvider]:
     log = order_log if order_log is not None else []
     incumbent_provider = TaggedProvider("A", log, incumbent_reply)
     candidate_provider = TaggedProvider("B", log, candidate_reply)
     judge = FakeProvider(reply='{"score": 0.9, "reasons": ["ok"]}')
+    candidate_harness = candidate if candidate is not None else CANDIDATE
     outcome = await run_arena(
         specs,
         WORKSPACE,
         make_harness(),
-        CANDIDATE,
+        candidate_harness,
+        # No settings overrides in these tests: effective == stored.
+        stored_incumbent=make_harness(),
+        stored_candidate=candidate_harness,
         embedder=FakeEmbedder(),
         search=FakeVectorSearch(CHUNKS),
         incumbent_provider=incumbent_provider,
@@ -120,13 +130,29 @@ async def test_both_sides_carry_the_identical_evaluator_config_hash() -> None:
     assert outcome.decision.evaluator_config_hash == expected
 
 
-async def test_a_quality_win_promotes_and_identical_sides_do_not() -> None:
-    win, *_ = await arena(replays(6), incumbent_reply="No idea.")  # uncited incumbent
+async def test_a_knob_only_quality_win_lands_itself() -> None:
+    win, *_ = await arena(
+        replays(6), incumbent_reply="No idea.", candidate=KNOB_CANDIDATE
+    )  # uncited incumbent
     assert win.decision.promote is True
+    assert win.decision.verdict == "promote"
+    assert win.decision.changed_keys == ("retrieval.top_k",)
     assert win.decision.mean_delta > 0
 
+
+async def test_a_prompt_change_win_queues_for_a_human() -> None:
+    """The gates pass, but the seal's tier policy says a human lands it."""
+    win, *_ = await arena(replays(6), incumbent_reply="No idea.")  # CANDIDATE edits prompt.*
+    assert win.decision.promote is True
+    assert win.decision.verdict == "queue_for_human"
+    # CANDIDATE edits answer_rules and empties refusal_rules - both are prompt.*.
+    assert win.decision.changed_keys == ("prompt.answer_rules", "prompt.refusal_rules")
+
+
+async def test_identical_sides_reject() -> None:
     tie, *_ = await arena(replays(6))
     assert tie.decision.promote is False
+    assert tie.decision.verdict == "reject"
     assert tie.decision.mean_delta == 0.0
 
 

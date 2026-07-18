@@ -15,7 +15,13 @@ from sqlalchemy import select
 
 from app.db import SessionDep
 from app.deps import EnqueuerDep
-from app.harness.service import HarnessVersionNotFoundError, get_active
+from app.harness.service import (
+    HarnessVersionNotFoundError,
+    activate_version,
+    create_version,
+    get_active,
+    parse_harness,
+)
 from app.models import HarnessProposal, LoopRun, WeaknessReport
 from app.tenancy import WorkspaceDep
 
@@ -164,17 +170,74 @@ async def list_proposals(workspace: WorkspaceDep, session: SessionDep) -> list[P
     return [ProposalOut.model_validate(row) for row in rows]
 
 
-@router.get("/proposals/{proposal_id}")
-async def get_proposal(
-    proposal_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
-) -> ProposalOut:
+async def _proposal_or_404(
+    session: SessionDep, workspace_id: uuid.UUID, proposal_id: uuid.UUID
+) -> HarnessProposal:
     row = (
         await session.execute(
             select(HarnessProposal).where(
-                HarnessProposal.id == proposal_id, HarnessProposal.workspace_id == workspace.id
+                HarnessProposal.id == proposal_id, HarnessProposal.workspace_id == workspace_id
             )
         )
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    return row
+
+
+@router.get("/proposals/{proposal_id}")
+async def get_proposal(
+    proposal_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+) -> ProposalOut:
+    return ProposalOut.model_validate(await _proposal_or_404(session, workspace.id, proposal_id))
+
+
+@router.post("/proposals/{proposal_id}/approve")
+async def approve_proposal(
+    proposal_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+) -> ProposalOut:
+    """Consume the review queue: land a gate-passed, human-tier proposal.
+
+    The arena already validated it; the human is the second gate, not a
+    second arena. Landing is the standard ledger move - append a version,
+    move the pointer - so rollback stays one click.
+    """
+    row = await _proposal_or_404(session, workspace.id, proposal_id)
+    if row.status != "pending_review":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="Only a pending_review proposal can be approved"
+        )
+    if workspace.active_harness_version != row.base_version:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="The workspace moved on since this proposal was validated "
+            f"(active v{workspace.active_harness_version}, proposal based on "
+            f"v{row.base_version}); re-run the loop",
+        )
+    version_row = await create_version(
+        session,
+        workspace,
+        parse_harness(row.candidate_yaml),
+        created_by="loop",
+        comment=f"human-approved loop proposal {row.id}: {row.rationale}"[:500],
+    )
+    await activate_version(session, workspace, version_row.version)
+    row.status = "promoted"
+    await session.flush()
+    await session.refresh(row)
+    return ProposalOut.model_validate(row)
+
+
+@router.post("/proposals/{proposal_id}/reject")
+async def reject_proposal(
+    proposal_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+) -> ProposalOut:
+    row = await _proposal_or_404(session, workspace.id, proposal_id)
+    if row.status != "pending_review":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="Only a pending_review proposal can be rejected"
+        )
+    row.status = "rejected"
+    await session.flush()
+    await session.refresh(row)
     return ProposalOut.model_validate(row)

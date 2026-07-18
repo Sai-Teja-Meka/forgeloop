@@ -95,6 +95,8 @@ async def run_arena(
     incumbent: Harness,
     candidate: Harness,
     *,
+    stored_incumbent: Harness,
+    stored_candidate: Harness,
     embedder: Embedder,
     search: VectorSearch,
     incumbent_provider: ChatProvider,
@@ -106,8 +108,12 @@ async def run_arena(
 ) -> ArenaOutcome:
     """Replay every query on both sides and hand the kernel gate the scores.
 
-    Both harnesses must already be the EFFECTIVE ones (settings overrides
-    applied by the caller through the same path production queries use).
+    `incumbent`/`candidate` must be the EFFECTIVE harnesses (settings
+    overrides applied through the same path production queries use) - they
+    drive the replays. `stored_incumbent`/`stored_candidate` are the ledger
+    pair the kernel diffs for the promotion tier: overrides could mask a
+    provider/model change that WOULD land in the ledger, so the tier must
+    classify what is stored, not what is momentarily effective.
     """
     if not replays:
         raise ArenaError("cannot run an arena with zero replays")
@@ -181,5 +187,7 @@ async def run_arena(
         incumbent_hash=incumbent_side.evaluator_config_hash,
         candidate_hash=candidate_side.evaluator_config_hash,
         config=gate,
+        incumbent_harness=stored_incumbent,
+        candidate_harness=stored_candidate,
     )
     return ArenaOutcome(decision=decision, incumbent=incumbent_side, candidate=candidate_side)
