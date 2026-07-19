@@ -1,6 +1,6 @@
 COMPOSE := docker compose -f docker-compose.dev.yml
 
-.PHONY: setup dev verify db-up db-down db-migrate schema-gen doctor k6-smoke tribulation
+.PHONY: setup dev verify db-up db-down db-migrate schema-gen doctor k6-smoke tribulation seed-demo
 
 ## setup: install all JS and Python dependencies
 setup:
@@ -59,6 +59,12 @@ tribulation: doctor db-up db-migrate
 e2e: db-up db-migrate
 	$(COMPOSE) exec -T redis redis-cli flushall
 	cd apps/web && pnpm exec playwright install chromium && pnpm exec playwright test
+
+## seed-demo: a LIVING demo workspace (corpus ingested, golden items, mixed
+## traces, two completed promotions) so the Evolution page is alive on first
+## login. Needs the dev DB up + migrated; uses the real embedder.
+seed-demo: db-up db-migrate
+	cd apps/api && uv run python scripts/seed_live.py
 
 ## k6-smoke: load-smoke POST /query against a seeded Team org (canned provider).
 ## Requires the API + worker already running with FORGELOOP_LLM_PROVIDER=canned.
