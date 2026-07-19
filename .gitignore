@@ -35,3 +35,9 @@ var/
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/e2e/.seed.json
+
+# e2e worker artifacts
+apps/web/.e2e-blobs/
+apps/web/e2e/.seed.json
+apps/web/e2e/.worker.log
+apps/web/e2e/.worker.pid
