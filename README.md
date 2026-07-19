@@ -9,6 +9,45 @@ lands: no improvement, no time passes.
 
 Every other RAG tool ships static. Forgeloop ships a gradient.
 
+## The fusion
+
+Forgeloop fuses two things every other RAG tool keeps apart: the retrieval
+pipeline that answers questions, and a control loop that rewrites that
+pipeline's own configuration to answer them better. The loop mines real traces
+for weaknesses, proposes a bounded change to the workspace's harness, and
+proves it in an arena before promoting — yet it is judged by a **sealed kernel
+it can never edit**, so it improves itself without ever being able to lower its
+own bar. A workspace's version number is therefore a count of *validated
+improvements*: when nothing gets better, no time passes.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  W[Next.js web] -->|typed client| API
+  subgraph API[FastAPI api]
+    RT["routes: /query · /evaluate · /loop"]
+    H[harness ledger]
+    K[["sealed kernel<br/>pipeline · evaluator · gate"]]
+    RT --> K
+  end
+  subgraph WK[arq worker]
+    ING[ingest]
+    LOOP["loop: mine → propose → arena → gate"]
+  end
+  PG[("Postgres + pgvector")]
+  RD[("Redis: queues · rate limits")]
+  K --> PG
+  RT -. "trace (fire-and-forget)" .-> RD --> WK
+  ING --> PG
+  LOOP -->|reads traces| PG
+  LOOP -->|"calls, never edits"| K
+  LOOP -->|"promotes → new version"| H --> PG
+```
+
+The kernel is the trust boundary: the loop (in `selfharness/`) may *call* it
+but CI fails any change that touches both `kernel/` and `selfharness/`.
+
 ## Prerequisites
 
 - **Docker** (Desktop on Windows/macOS) — dev Postgres + Redis
@@ -30,7 +69,24 @@ make dev               # web on :3000, api on :8000
 Open <http://localhost:3000> — the page renders live `/healthz` data through
 the generated typed client and should show `db: ok` and `redis: ok`. Visit
 `/workspaces` to create, rename, and delete workspaces (dev auth bypass —
-see below).
+see below). Run `make seed-demo` for a living demo workspace (corpus
+ingested, mixed-rating traces, two completed promotions) so the **Evolution**
+page is alive on first login.
+
+## Deploy
+
+Two scripted paths, both documented command-by-command:
+
+- **Self-host** → [docs/deploy-selfhost.md](docs/deploy-selfhost.md): one VM,
+  `docker-compose.prod.yml`, Caddy with automatic TLS, nightly `pg_dump`.
+- **Managed** → [docs/deploy-managed.md](docs/deploy-managed.md): Vercel (web)
+  + Fly.io (api + worker) + Neon (pgvector) + Upstash (redis), deployed on
+  version tags through a migration + healthcheck gate.
+
+Both bake the embedding model into the image (no production cold-start
+download), stamp the git sha into `/healthz` and the web footer, refuse the
+dev-auth-bypass and canned provider under `FORGELOOP_ENV=production`, and
+require an explicit `/metrics` posture (token-gated or firewalled).
 
 ## The RAG pipeline (keyless local dev)
 

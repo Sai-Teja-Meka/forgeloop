@@ -62,3 +62,20 @@ Truth first; these are hypotheses for a future, separately-measured pass:
 
 None of these are implemented. When one is, re-run the harness and add a row —
 do not delete this baseline.
+
+## Horizons (post-v1)
+
+The query-path embedding is CPU-bound and **contends at concurrency** — that
+is the one thing this baseline proves, and it is the first scaling wall a real
+deployment will hit. The first two remedies, explicitly deferred to post-v1:
+
+1. **Query-embedding cache** — identical/near-identical questions re-run the
+   ONNX model today; a cache on the query vector removes the hot path's
+   dominant cost for repeat traffic.
+2. **Dedicated embed capacity** — move embedding off the request process
+   (a batch endpoint or a separate embed service/pool), so query latency stops
+   competing with every other query for the same handful of cores.
+
+Both are scaling work, not correctness work; neither changes an answer. They
+wait until v1 is in real hands and the baseline above is re-measured under
+production traffic.
