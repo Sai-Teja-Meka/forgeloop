@@ -70,3 +70,10 @@ strict = true
 [[tool.mypy.overrides]]
 module = ["fastembed.*"]
 ignore_missing_imports = true
+
+# Opt-in observability extras: guarded by try/except ImportError in app.obs,
+# not installed in the default/CI environment. Enabling them is a documented
+# extra (see README); mypy must not require their stubs to be present.
+[[tool.mypy.overrides]]
+module = ["sentry_sdk.*", "opentelemetry.*"]
+ignore_missing_imports = true

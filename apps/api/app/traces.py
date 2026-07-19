@@ -50,6 +50,9 @@ class CitationRef(BaseModel, frozen=True):
 class TraceDraft(BaseModel, frozen=True):
     """The wire format between the API process and the arq trace writer."""
 
+    # The originating request's correlation id, so a trace written on the
+    # worker can be tied back to the query that produced it across processes.
+    request_id: str | None = None
     workspace_id: uuid.UUID
     harness_version: int
     mode: str
@@ -76,9 +79,12 @@ def draft_from_result(
 ) -> TraceDraft:
     """Assemble the full pipeline record. build_prompt is pure, so recomputing
     it from the result's own inputs reproduces the exact prompt that ran."""
+    from app.obs import current_request_id
+
     prompt = build_prompt(harness, result.rewritten_query, result.chunks)
     answer = result.cited.answer
     return TraceDraft(
+        request_id=current_request_id(),
         workspace_id=workspace.id,
         harness_version=harness_version,
         mode=workspace.mode,
@@ -103,10 +109,17 @@ def draft_from_result(
 
 
 async def enqueue_trace(enqueuer: Enqueuer, draft: TraceDraft) -> None:
-    """Background task body: failures log loudly and never propagate."""
+    """Background task body: failures log loudly and never propagate.
+
+    A failed enqueue is a LOST trace — counted, not just logged. A starving
+    miner (all its fuel dropped on the floor) is otherwise indistinguishable
+    from a healthy workspace with nothing to improve (rider 2)."""
     try:
         await enqueuer.enqueue("write_trace", draft.model_dump_json())
     except Exception as exc:
+        from app.obs import COUNTER_TRACES_LOST, incr_counter
+
+        await incr_counter(COUNTER_TRACES_LOST)
         log.error(
             "trace.enqueue_failed",
             workspace_id=str(draft.workspace_id),
@@ -150,15 +163,29 @@ async def run_write_trace(draft: TraceDraft, session: AsyncSession) -> uuid.UUID
     )
     session.add(row)
     await session.commit()
+    from app.obs import COUNTER_TRACES_WRITTEN, incr_counter
+
+    await incr_counter(COUNTER_TRACES_WRITTEN)
     log.info("trace.written", trace_id=str(row.id), workspace_id=str(row.workspace_id))
     return row.id
 
 
 async def write_trace(ctx: dict[str, Any], draft_json: str) -> str:
-    """arq task: persist one trace."""
-    draft = TraceDraft.model_validate_json(draft_json)
-    async with get_sessionmaker()() as session:
-        trace_id = await run_write_trace(draft, session)
+    """arq task: persist one trace. A write that raises is a LOST trace —
+    counted here (the worker-side failure site) as well as at enqueue."""
+    from app.obs import COUNTER_TRACES_LOST, bind_request_id, incr_counter
+
+    try:
+        draft = TraceDraft.model_validate_json(draft_json)
+        # Re-bind the originating request id so worker logs correlate with the
+        # query that produced this trace across the process boundary.
+        if draft.request_id:
+            bind_request_id(draft.request_id)
+        async with get_sessionmaker()() as session:
+            trace_id = await run_write_trace(draft, session)
+    except Exception:
+        await incr_counter(COUNTER_TRACES_LOST)
+        raise
     return str(trace_id)
 
 

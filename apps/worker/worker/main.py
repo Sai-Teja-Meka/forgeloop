@@ -12,6 +12,8 @@ from typing import Any
 import structlog
 from app.db import get_engine
 from app.ingest import ingest_document
+from app.log import configure_logging
+from app.obs import bind_request_id, configure_observability, new_request_id
 from app.selfharness.jobs import run_loop, schedule_free_loops
 from app.traces import cleanup_traces, write_trace
 from arq import cron
@@ -20,6 +22,18 @@ from arq.connections import RedisSettings
 from worker.settings import get_settings
 
 log = structlog.get_logger()
+
+
+async def on_startup(ctx: dict[str, Any]) -> None:
+    # Same structured logging + opt-in Sentry/OTel as the API, for the worker.
+    configure_logging()
+    configure_observability(get_settings())
+
+
+async def on_job_start(ctx: dict[str, Any]) -> None:
+    # Every job gets a correlation id up front; trace writes overwrite it with
+    # the originating request's id (see write_trace) so cross-process logs join.
+    bind_request_id(new_request_id())
 
 
 async def health_check(ctx: dict[str, Any]) -> str:
@@ -46,6 +60,8 @@ class WorkerSettings:
         cron(schedule_free_loops, weekday={6}, hour={5}, minute={23}, timeout=3600),
     ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    on_startup = on_startup
+    on_job_start = on_job_start
     on_shutdown = on_shutdown
     # The first ingest may download the ~130 MB embedding model; be generous.
     job_timeout = 600

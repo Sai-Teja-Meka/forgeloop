@@ -61,6 +61,19 @@ class Settings(BaseSettings):
     # Where Checkout/Portal send the browser back to.
     web_base_url: str = "http://localhost:3000"
 
+    # --- Observability ---
+    # All optional. Sentry/OTel init to no-ops unless both the SDK is installed
+    # AND the endpoint is configured (see docs — they are opt-in extras).
+    sentry_dsn: str | None = None
+    otel_exporter_otlp_endpoint: str | None = None
+    service_name: str = "forgeloop-api"
+    # /metrics is exempt from the USER-auth wall (it serves aggregate counters,
+    # never tenant data), but not from all auth: when set, callers must present
+    # this token. Unset means open — production MUST set it or firewall /metrics.
+    metrics_token: str | None = None
+    # Lost traces above this many in a window is the alert condition (docs/perf).
+    trace_loss_alert_threshold: int = 10
+
     @property
     def clerk_jwks_url(self) -> str | None:
         if self.clerk_issuer is None:

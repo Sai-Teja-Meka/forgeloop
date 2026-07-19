@@ -15,8 +15,11 @@ from fastapi.routing import APIRoute
 
 from app.auth import require_user
 
-# Routes that are allowed to skip auth. Keep this list painfully short.
-EXEMPT_PATHS = frozenset({"/healthz"})
+# Routes that are allowed to skip USER auth. Keep this list painfully short.
+# /metrics serves aggregate counters only (no tenant data) and gates itself
+# with FORGELOOP_METRICS_TOKEN — exempt from the user-JWT wall, not from all
+# auth. Being here also exempts it from probe coverage (it is not tenant-scoped).
+EXEMPT_PATHS = frozenset({"/healthz", "/metrics"})
 EXEMPT_PREFIXES = ("/webhooks",)  # webhooks authenticate via signatures, not user JWTs
 
 

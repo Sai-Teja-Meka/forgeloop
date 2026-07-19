@@ -24,6 +24,7 @@ from app.harness.service import (
     parse_harness,
 )
 from app.models import HarnessProposal, LoopRun, WeaknessReport
+from app.obs import COUNTER_LOOP_RUNS_STARTED, incr_counter
 from app.ratelimit import rate_limit
 from app.tenancy import WorkspaceDep
 
@@ -98,6 +99,7 @@ async def start_loop_run(
     run = LoopRun(workspace_id=workspace.id, status="pending")
     session.add(run)
     await increment_usage(session, entitled.org_id, "loop_runs")
+    await incr_counter(COUNTER_LOOP_RUNS_STARTED)
     await session.flush()
     # Deliberate commit BEFORE enqueue (the session dep normally commits at
     # request end): the worker may pick the job up within milliseconds and

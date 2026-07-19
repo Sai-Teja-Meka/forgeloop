@@ -47,15 +47,19 @@ async def test_failed_ingestion_is_visible_via_polling(
     client = make_client(_org())
     workspace_id = await _create_workspace(client)
 
+    # Passes the perimeter guard (valid UTF-8 text) but has nothing to chunk,
+    # so the failure surfaces at INGEST, not at the door — which is the path
+    # this test exists to cover. (Invalid-UTF-8 bytes are now a 415 upfront;
+    # see test_upload_abuse.)
     uploaded = await client.post(
         f"/workspaces/{workspace_id}/documents",
-        files={"file": ("broken.txt", b"\xff\xfe not utf8", "text/plain")},
+        files={"file": ("empty.txt", b"   \n\t  ", "text/plain")},
     )
     assert uploaded.status_code == 202
 
     polled = await client.get(f"/workspaces/{workspace_id}/documents/{uploaded.json()['id']}")
     assert polled.json()["status"] == "failed"
-    assert "UTF-8" in polled.json()["error"]
+    assert "extractable text" in polled.json()["error"]
 
 
 async def test_upload_rejects_unsupported_extension(
