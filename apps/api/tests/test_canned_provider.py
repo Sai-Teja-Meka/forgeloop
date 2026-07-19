@@ -11,6 +11,7 @@ from app.providers.canned import (
     GROUNDING_MARKER,
     JUDGE_MARKER,
     JUDGE_REPLY,
+    QUALITY_FACT,
     STRONG_REPLY,
     WEAK_REPLY,
     CannedProvider,
@@ -32,6 +33,15 @@ async def test_canned_is_a_pure_function_of_the_prompt() -> None:
     assert await _reply("You are a careful assistant.") == WEAK_REPLY
     assert await _reply(f"rules...\n{GROUNDING_RULE}") == STRONG_REPLY
     assert await _reply(load_rubric()) == JUDGE_REPLY
+
+
+async def test_both_replies_cite_but_only_the_grounded_one_carries_the_fact() -> None:
+    # "query with citations" must hold from the first call — both cite [1].
+    assert "[1]" in WEAK_REPLY and "[1]" in STRONG_REPLY
+    # ...but only the grounded answer contains the expected fact, so the loop
+    # has a real deterministic delta to promote.
+    assert QUALITY_FACT in STRONG_REPLY
+    assert QUALITY_FACT not in WEAK_REPLY
 
 
 def test_markers_are_pinned_to_their_sources() -> None:

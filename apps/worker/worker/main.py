@@ -25,9 +25,12 @@ log = structlog.get_logger()
 
 
 async def on_startup(ctx: dict[str, Any]) -> None:
-    # Same structured logging + opt-in Sentry/OTel as the API, for the worker.
+    # Same structured logging + opt-in Sentry/OTel as the API. No arg: the
+    # observability config reads app.settings (which carries the DSN/OTEL
+    # fields), NOT worker.settings (redis-only) — passing the latter would
+    # AttributeError on sentry_dsn.
     configure_logging()
-    configure_observability(get_settings())
+    configure_observability()
 
 
 async def on_job_start(ctx: dict[str, Any]) -> None:

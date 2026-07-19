@@ -45,4 +45,5 @@ verify:
 ## e2e: seeded browser test — Playwright boots api+web, drives the Evolution demo.
 ## Needs the dev databases; browsers install once and cache.
 e2e: db-up db-migrate
+	$(COMPOSE) exec -T redis redis-cli flushall
 	cd apps/web && pnpm exec playwright install chromium && pnpm exec playwright test
