@@ -18,12 +18,14 @@ sweep may delete the traces without harming a report.
 """
 
 import uuid
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.kernel import fence_untrusted
 from app.models import Trace, TraceFeedback, TraceSource, WeaknessKind, WeaknessReport, Workspace
 
 # Enough exemplars to pair with the golden set in the arena without letting
@@ -103,6 +105,22 @@ def _exemplar(trace: Trace, down: TraceFeedback | None) -> WeaknessExemplar:
     )
 
 
+def _summarize(
+    kind: WeaknessKind, harness_version: int, exemplars: Sequence[WeaknessExemplar]
+) -> str:
+    """The weakness summary embeds a representative query VERBATIM — which is
+    untrusted (external exemplars are foreign agents' text). It is fenced
+    through the kernel's one fencing primitive, exactly like retrieved chunks
+    in build_prompt, so a post-v1 LLM-backed proposer reading these summaries
+    inherits the injection invariant for free. A forged fence sentinel in the
+    text can never break out of the fence."""
+    head = f"{len(exemplars)} trace(s) under harness v{harness_version}: {_KIND_SUMMARIES[kind]}"
+    if not exemplars:
+        return head
+    sample = exemplars[0].query_text[:MAX_ANSWER_SUMMARY_CHARS]
+    return f"{head}. Representative query:\n{fence_untrusted(sample)}"
+
+
 async def mine_weaknesses(
     session: AsyncSession, workspace: Workspace, harness_version: int
 ) -> list[MinedWeakness]:
@@ -156,8 +174,7 @@ async def mine_weaknesses(
     mined = [
         MinedWeakness(
             kind=kind,
-            summary=f"{len(exemplars)} trace(s) under harness v{harness_version}: "
-            f"{_KIND_SUMMARIES[kind]}",
+            summary=_summarize(kind, harness_version, exemplars[:MAX_EXEMPLARS]),
             exemplars=tuple(exemplars[:MAX_EXEMPLARS]),
         )
         for kind, exemplars in grouped.items()
