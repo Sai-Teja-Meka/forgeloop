@@ -8,7 +8,11 @@ e2e), this seeds a real, browsable workspace:
 - golden items (one canon);
 - pre-baked traces with MIXED up/down feedback, referencing real chunk ids;
 - TWO completed loop promotions (v1 -> v2 -> v3, both knob-only auto-promotes)
-  with eval reports whose scores rise across versions.
+  with eval reports whose scores rise across versions;
+- a THIRD loop pass on the active version whose PROMPT-tier proposal cleared the
+  arena but is parked `pending_review` by the sealed gate — so the review queue
+  (the machine asking permission) is live on first login too, not only the
+  knob-only auto-promotions.
 
 Wired to `make seed-demo`. Run from apps/api:  uv run python scripts/seed_live.py
 
@@ -31,7 +35,7 @@ from app.adapters.embedder import FastembedEmbedder
 from app.db import get_sessionmaker
 from app.harness.service import dump_harness, parse_harness, seed_harness_v1
 from app.ingest import run_ingest
-from app.kernel import GateDecision, Harness
+from app.kernel import GateDecision, Harness, PromotionVerdict
 from app.models import (
     Chunk,
     Document,
@@ -56,12 +60,35 @@ NOW = datetime.now(UTC)
 CORPUS = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "corpus"
 EVALUATOR_HASH = "deadbeef" * 8  # a valid 64-char hex stand-in for the demo
 
+# The grounding rule the third (prompt-tier) proposal would add. Editing what
+# the product SAYS is exactly the class of change the sealed gate parks for a
+# human, no matter how good the arena numbers look.
+GROUNDING_RULE = (
+    "Only make claims directly supported by the retrieved data; "
+    "if the data is insufficient, say so instead of guessing."
+)
 
-def _decision(changed: tuple[str, ...], inc: float, cand: float, p: float) -> dict[str, object]:
-    """A shape-honest promote GateDecision dump (built through the kernel model
-    so seeded verdicts can never drift from the real gate's shape)."""
+
+def _decision(
+    changed: tuple[str, ...],
+    inc: float,
+    cand: float,
+    p: float,
+    *,
+    verdict: PromotionVerdict = "promote",
+) -> dict[str, object]:
+    """A shape-honest GateDecision dump (built through the kernel model so seeded
+    verdicts can never drift from the real gate's shape). Every seeded run here
+    PASSED its gates (`promote=True`); `verdict` carries the tier the sealed gate
+    assigns from the diff — knob-only lands itself ("promote"), a prompt.* change
+    parks for a human ("queue_for_human")."""
+    tier_reason = (
+        f"tier: changed {list(changed)} -> knob-only, may land itself"
+        if verdict == "promote"
+        else f"tier: changed {list(changed)} -> needs a human"
+    )
     return GateDecision(
-        verdict="promote",
+        verdict=verdict,
         changed_keys=changed,
         promote=True,
         evaluator_config_hash=EVALUATOR_HASH,
@@ -79,7 +106,7 @@ def _decision(changed: tuple[str, ...], inc: float, cand: float, p: float) -> di
         reasons=(
             f"quality: mean delta {cand - inc:+.4f}, p={p:.4f} (alpha=0.05) -> significant",
             "canon: zero regressions",
-            f"tier: changed {list(changed)} -> knob-only, may land itself",
+            tier_reason,
         ),
     ).model_dump(mode="json")
 
@@ -278,6 +305,84 @@ async def seed() -> dict[str, str]:
                 ),
             ]
         )
+        # ── a third pass on the ACTIVE version: a wrong-answer weakness drives a
+        #    PROMPT-tier proposal. It clears the arena (significant win, zero
+        #    canon regressions, budgets intact) but the sealed gate parks any
+        #    prompt.* diff for a human — so the living demo also shows the review
+        #    queue, not only knob-only auto-promotions. No new version:
+        #    pending_review never ticks the clock. ────────────────────────────
+        v4_prompt = v3_harness.model_copy(
+            update={
+                "prompt": v3_harness.prompt.model_copy(
+                    update={"answer_rules": (*v3_harness.prompt.answer_rules, GROUNDING_RULE)}
+                )
+            }
+        )
+        w3 = WeaknessReport(
+            workspace_id=workspace.id,
+            harness_version=3,
+            kind="wrong_answer",
+            summary="3 trace(s) under harness v3: down-rated answers the user corrected",
+            exemplars=[
+                {
+                    "trace_id": str(uuid.uuid4()),
+                    "query_text": question,
+                    "answer_summary": "The answer asserted something the retrieved data "
+                    "did not support.",
+                    "prompt_hash": f"{i + 7:x}" * 64,
+                    "source": "pipeline",
+                    "rating": "down",
+                    "correction": correction,
+                    "missed_source": None,
+                }
+                for i, (question, correction) in enumerate(
+                    (
+                        ("is the station coal powered?", "no, it is solar"),
+                        ("is it a cactus?", "it is an orchid"),
+                        ("does the harbor stay open all night?", "it closes at curfew"),
+                    )
+                )
+            ],
+            created_at=NOW - timedelta(hours=8),
+        )
+        session.add(w3)
+        await session.flush()
+
+        p3 = HarnessProposal(
+            workspace_id=workspace.id,
+            weakness_report_id=w3.id,
+            base_version=3,
+            changes=[
+                {
+                    "key": "prompt.answer_rules",
+                    "before": list(v3_harness.prompt.answer_rules),
+                    "after": list(v4_prompt.prompt.answer_rules),
+                }
+            ],
+            rationale="3 down-rated exemplar(s) the user corrected: add an explicit "
+            "grounding rule so the model stops asserting past the evidence",
+            candidate_yaml=dump_harness(v4_prompt),
+            status="pending_review",
+            created_at=NOW - timedelta(hours=7),
+        )
+        session.add(p3)
+        await session.flush()
+
+        session.add(
+            LoopRun(
+                workspace_id=workspace.id,
+                status="queued_for_human",
+                incumbent_version=3,
+                weakness_report_id=w3.id,
+                proposal_id=p3.id,
+                evaluator_config_hash=EVALUATOR_HASH,
+                verdict=_decision(
+                    ("prompt.answer_rules",), 0.86, 0.92, 0.0021, verdict="queue_for_human"
+                ),
+                created_at=NOW - timedelta(hours=6),
+            )
+        )
+
         session.add_all(
             [
                 _eval_report(workspace.id, 1, 0.58, NOW - timedelta(days=11)),

@@ -242,11 +242,11 @@ Artifacts are browsable (`GET …/loop/runs`, `…/weakness-reports`,
 verdicts (tier, p-value, mean delta, budget gates, canon regressions), mined
 weaknesses, and the review queue with approve/reject.
 
-![The Loop page's review queue: a `prompt.answer_rules` change the arena validated but the sealed gate parked for a human, with Approve & activate / Reject controls; a knob-only `retrieval.top_k` proposal below it landed itself (promoted).](docs/images/loop-review-queue.png)
+![The Loop page's review queue: a `prompt.answer_rules` change the arena validated but the sealed gate parked for a human, with Approve & activate / Reject controls; below it, two knob-only `retrieval.top_k` proposals that landed themselves (promoted).](docs/images/loop-review-queue.png)
 
 ## The Evolution page
 
-![The Evolution page: the version clock reading v3 ("2 validated improvements"), the sealed evaluator's score curve rising across versions (0.58 → 0.74 → 0.86), the version-tick timeline, and the weakness heatmap.](docs/images/evolution.png)
+![The Evolution page: the version clock reading v3 ("2 validated improvements"), a banner for the one proposal awaiting human review, the sealed evaluator's score curve rising across versions (0.58 → 0.74 → 0.86), the version-tick timeline, and the weakness heatmap.](docs/images/evolution.png)
 
 Versioning-as-entropy is the product's signature, and **Evolution** is its
 demo screen: time is measured in version ticks (validated improvements),
