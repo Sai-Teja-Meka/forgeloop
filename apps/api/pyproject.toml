@@ -46,6 +46,9 @@ build-backend = "hatchling.build"
 packages = ["app"]
 
 [tool.pytest.ini_options]
+markers = [
+    "tribulation: adversarial gauntlet suites - run by make tribulation, excluded from make verify",
+]
 asyncio_mode = "auto"
 # One loop for the whole session: the app's engine/sessionmaker are cached per
 # process, and asyncpg pools must not be shared across event loops.

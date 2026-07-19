@@ -5,6 +5,7 @@
     "dev": "uv run uvicorn app.main:app --reload --port 8000",
     "lint": "uv run ruff check app tests scripts alembic",
     "typecheck": "uv run mypy app tests scripts",
-    "test": "uv run pytest --cov=app.kernel --cov-branch --cov-report=term-missing --cov-fail-under=95"
+    "test": "uv run pytest -m \"not tribulation\" --cov=app.kernel --cov-branch --cov-report=term-missing --cov-fail-under=95",
+    "test:tribulation": "uv run pytest -m tribulation -q"
   }
 }

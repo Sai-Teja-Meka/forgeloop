@@ -12,6 +12,7 @@ from app.db import SessionDep
 from app.deps import BlobStoreDep, EnqueuerDep
 from app.models import Document
 from app.tenancy import WorkspaceDep
+from app.uploads import UploadRejectedError, guard_upload
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/documents", tags=["documents"])
 
@@ -53,6 +54,12 @@ async def upload_document(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="file is empty")
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="file exceeds 10 MiB")
+    try:
+        # Content over extension: sniffing, bomb guard, and page cap all run
+        # before the blob store or the parser ever see the bytes.
+        guard_upload(data, suffix.lstrip("."))
+    except UploadRejectedError as exc:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)) from exc
 
     key = await blob.put(data)
     document = Document(
