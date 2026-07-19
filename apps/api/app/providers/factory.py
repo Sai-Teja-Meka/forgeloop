@@ -7,7 +7,9 @@ from functools import lru_cache
 
 import httpx
 
+from app.kernel.ports import ChatProvider
 from app.kernel.types import ProviderName
+from app.providers.canned import CannedProvider
 from app.providers.http import HttpChatProvider
 from app.settings import Settings
 
@@ -27,7 +29,15 @@ def create_provider(
     settings: Settings,
     *,
     client: httpx.AsyncClient | None = None,
-) -> HttpChatProvider:
+) -> ChatProvider:
+    if name == "canned":
+        # Deterministic dev/test provider; refused in production, same
+        # tripwire doctrine as the auth bypass.
+        if settings.env == "production":
+            raise ProviderNotConfiguredError(
+                "provider 'canned' is a dev/test provider and is not available in production"
+            )
+        return CannedProvider()
     keys: dict[ProviderName, str | None] = {
         "anthropic": settings.anthropic_api_key,
         "groq": settings.groq_api_key,

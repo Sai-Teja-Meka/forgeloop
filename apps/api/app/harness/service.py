@@ -71,6 +71,11 @@ def apply_settings_overrides(harness: Harness) -> Harness:
 
     Shared by the query route and the evaluator so evaluation always measures
     the configuration real queries actually run under.
+
+    Deliberately re-VALIDATES rather than model_copy(update=...): copies skip
+    validation, which would let an env-supplied value bypass the whitelist's
+    bounds (e.g. a model string longer than the schema cap). The effective
+    harness must satisfy the same law the stored one does.
     """
     from app.settings import get_settings
 
@@ -82,7 +87,9 @@ def apply_settings_overrides(harness: Harness) -> Harness:
         updates["model"] = settings.llm_model
     if not updates:
         return harness
-    return harness.model_copy(update={"generation": harness.generation.model_copy(update=updates)})
+    generation = harness.generation.model_dump()
+    generation.update(updates)
+    return Harness.model_validate({**harness.model_dump(), "generation": generation})
 
 
 async def list_versions(session: AsyncSession, workspace: Workspace) -> list[HarnessVersion]:
