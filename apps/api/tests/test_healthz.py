@@ -12,9 +12,10 @@ async def test_healthz_reports_all_dependencies_ok() -> None:
         response = await client.get("/healthz")
 
     assert response.status_code == 200
-    assert response.json() == {
-        "status": "ok",
-        "version": __version__,
-        "db": "ok",
-        "redis": "ok",
-    }
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["version"] == __version__
+    assert body["db"] == "ok"
+    assert body["redis"] == "ok"
+    # git_sha is always present — "unknown" in dev, the real sha in a deploy.
+    assert isinstance(body["git_sha"], str) and body["git_sha"]

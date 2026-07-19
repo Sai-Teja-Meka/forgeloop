@@ -10,7 +10,12 @@
     "test": {},
     "build": {
       "dependsOn": ["^build"],
-      "env": ["NEXT_PUBLIC_API_URL", "NEXT_DIST_DIR"],
+      "env": [
+        "NEXT_PUBLIC_API_URL",
+        "NEXT_PUBLIC_APP_VERSION",
+        "NEXT_PUBLIC_GIT_SHA",
+        "NEXT_DIST_DIR"
+      ],
       "outputs": [
         ".next/**",
         "!.next/cache/**",

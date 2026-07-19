@@ -21,6 +21,7 @@ DependencyStatus = Literal["ok", "fail"]
 class HealthzResponse(BaseModel):
     status: Literal["ok", "degraded"]
     version: str
+    git_sha: str
     db: DependencyStatus
     redis: DependencyStatus
 
@@ -52,4 +53,10 @@ async def healthz() -> HealthzResponse:
     db = await _check_db()
     redis = await _check_redis()
     status: Literal["ok", "degraded"] = "ok" if db == "ok" and redis == "ok" else "degraded"
-    return HealthzResponse(status=status, version=__version__, db=db, redis=redis)
+    return HealthzResponse(
+        status=status,
+        version=__version__,
+        git_sha=get_settings().git_sha,
+        db=db,
+        redis=redis,
+    )

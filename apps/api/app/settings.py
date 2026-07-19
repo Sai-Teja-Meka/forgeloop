@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     )
 
     env: str = "dev"
+    # Deploy stamp: the image's git sha, surfaced in /healthz and the web
+    # footer so a running box is always traceable to a commit. "unknown" in
+    # local dev; the Dockerfiles and deploy workflow inject the real value.
+    git_sha: str = "unknown"
     database_url: str = "postgresql+asyncpg://forgeloop:forgeloop@localhost:5432/forgeloop"
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: list[str] = ["http://localhost:3000"]
@@ -84,6 +88,19 @@ class Settings(BaseSettings):
     def _refuse_bypass_in_production(self) -> "Settings":
         if self.dev_auth_bypass and self.env == "production":
             raise ValueError("FORGELOOP_DEV_AUTH_BYPASS must not be enabled when ENV=production")
+        return self
+
+    @model_validator(mode="after")
+    def _refuse_canned_in_production(self) -> "Settings":
+        # The canned provider is deterministic dev/test scaffolding; a
+        # production box configured to use it would silently serve fake
+        # answers. Fail to START, symmetric with the auth-bypass tripwire
+        # (the factory refuses it too — defense in depth).
+        if self.env == "production" and "canned" in (self.llm_provider, self.judge_provider):
+            raise ValueError(
+                "the 'canned' provider is dev/test only and must not be selected when "
+                "ENV=production (FORGELOOP_LLM_PROVIDER / FORGELOOP_JUDGE_PROVIDER)"
+            )
         return self
 
 
