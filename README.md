@@ -166,6 +166,8 @@ missed_source?}` — one row per trace per user, upserted. Read traces via
 `since`/`until`) and `GET /workspaces/{id}/traces/{trace_id}`; the web app's
 **Traces** page shows the filterable list with a full-record drawer.
 
+![The Traces page with a trace open in its full-record drawer: raw and rewritten query, answer, citations, retrieved chunk ids and scores, generation accounting, prompt hash, and the user's thumbs-down feedback with a correction.](docs/images/traces-drawer.png)
+
 Retention: the worker's daily cron deletes traces older than
 `FORGELOOP_TRACE_TTL_DAYS` (default 90). Because traces are ephemeral,
 anything long-lived (golden items, future weakness reports) SNAPSHOTS what it
@@ -240,7 +242,11 @@ Artifacts are browsable (`GET …/loop/runs`, `…/weakness-reports`,
 verdicts (tier, p-value, mean delta, budget gates, canon regressions), mined
 weaknesses, and the review queue with approve/reject.
 
+![The Loop page's review queue: a `prompt.answer_rules` change the arena validated but the sealed gate parked for a human, with Approve & activate / Reject controls; a knob-only `retrieval.top_k` proposal below it landed itself (promoted).](docs/images/loop-review-queue.png)
+
 ## The Evolution page
+
+![The Evolution page: the version clock reading v3 ("2 validated improvements"), the sealed evaluator's score curve rising across versions (0.58 → 0.74 → 0.86), the version-tick timeline, and the weakness heatmap.](docs/images/evolution.png)
 
 Versioning-as-entropy is the product's signature, and **Evolution** is its
 demo screen: time is measured in version ticks (validated improvements),
