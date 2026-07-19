@@ -1,0 +1,21 @@
+# Automatic TLS for two hostnames: the app (web) and the API. Caddy obtains
+# and renews Let's Encrypt certificates on its own — no manual cert wrangling.
+# {$APP_DOMAIN} / {$API_DOMAIN} come from the caddy service environment.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# /metrics carries no tenant data, but it must not be world-readable
+	# (amendment 3). It is reachable in-cluster for a scraper; block it at the
+	# edge so the public internet never sees it. Prefer FORGELOOP_METRICS_TOKEN
+	# in addition if you DO want to expose it to an external scraper.
+	@metrics path /metrics
+	respond @metrics "not found" 404
+
+	reverse_proxy api:8000
+}

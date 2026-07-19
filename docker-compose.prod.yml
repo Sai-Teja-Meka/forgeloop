@@ -1,0 +1,139 @@
+# Self-host production stack. See docs/deploy-selfhost.md for the full runbook.
+#
+# One Python image (infra/docker/python.Dockerfile) backs both `api` and
+# `worker`; `web` is the Next standalone image; Caddy terminates TLS
+# automatically for two hostnames (app + api). Secrets come from .env.prod
+# (copy .env.prod.example) — never commit it.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-forgeloop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-forgeloop}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forgeloop} -d ${POSTGRES_DB:-forgeloop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    image: forgeloop-python:${FORGELOOP_TAG:-latest}
+    build:
+      context: .
+      dockerfile: infra/docker/python.Dockerfile
+    restart: unless-stopped
+    env_file: [.env.prod]
+    environment:
+      FORGELOOP_ENV: production
+      FORGELOOP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-forgeloop}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-forgeloop}
+      FORGELOOP_REDIS_URL: redis://redis:6379/0
+      FORGELOOP_BLOB_DIR: /data/blobs
+      FORGELOOP_GIT_SHA: ${FORGELOOP_GIT_SHA:-unknown}
+    volumes:
+      - blobs:/data/blobs
+    # Migrate then serve — the DB is healthy before this runs (depends_on).
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  worker:
+    image: forgeloop-python:${FORGELOOP_TAG:-latest}
+    build:
+      context: .
+      dockerfile: infra/docker/python.Dockerfile
+    restart: unless-stopped
+    env_file: [.env.prod]
+    environment:
+      FORGELOOP_ENV: production
+      FORGELOOP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-forgeloop}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-forgeloop}
+      FORGELOOP_REDIS_URL: redis://redis:6379/0
+      FORGELOOP_BLOB_DIR: /data/blobs
+      FORGELOOP_GIT_SHA: ${FORGELOOP_GIT_SHA:-unknown}
+    volumes:
+      - blobs:/data/blobs
+    working_dir: /app/apps/worker
+    command: ["arq", "worker.main.WorkerSettings"]
+    # The API owns migrations; the worker waits for it to be healthy so it
+    # never queries a schema that does not exist yet.
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  web:
+    image: forgeloop-web:${FORGELOOP_TAG:-latest}
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN:?set API_DOMAIN}
+        NEXT_PUBLIC_GIT_SHA: ${FORGELOOP_GIT_SHA:-unknown}
+        NEXT_PUBLIC_APP_VERSION: ${FORGELOOP_APP_VERSION:-0.1.0}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [web, api]
+
+  # Nightly pg_dump into a retained volume. Plain postgres image + a shell
+  # loop — no custom image to maintain.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:-forgeloop}
+      POSTGRES_DB: ${POSTGRES_DB:-forgeloop}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - ./infra/backup/backup.sh:/usr/local/bin/backup.sh:ro
+      - backups:/backups
+    entrypoint: ["sh", "/usr/local/bin/backup.sh"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+volumes:
+  pgdata:
+  redisdata:
+  blobs:
+  backups:
+  caddydata:
+  caddyconfig:
