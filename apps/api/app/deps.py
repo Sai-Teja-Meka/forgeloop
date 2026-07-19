@@ -4,7 +4,7 @@ Tests replace these via app.dependency_overrides; routes never construct
 adapters directly.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import Depends
@@ -22,6 +22,9 @@ ProviderFactory = Callable[[ProviderName], ChatProvider]
 # A factory, not an instance: construction validates configuration and must
 # raise inside the route's try (503), never during dependency resolution (500).
 StripeGatewayFactory = Callable[[], StripeGateway]
+
+# Fetches a URL under the SSRF guards, returning the body bytes.
+UrlFetcher = Callable[[str], Awaitable[bytes]]
 
 
 def get_embedder() -> Embedder:
@@ -57,9 +60,18 @@ def get_stripe_gateway_factory() -> StripeGatewayFactory:
     return lambda: LiveStripeGateway(get_settings())
 
 
+def get_url_fetcher() -> "UrlFetcher":
+    # Indirected through a dep so the SSRF-guarded network call is overridable
+    # in tests (which assert the guard itself directly, hermetically).
+    from app.fetchguard import fetch_url
+
+    return fetch_url
+
+
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 BlobStoreDep = Annotated[BlobStore, Depends(get_blob_store)]
 EnqueuerDep = Annotated[Enqueuer, Depends(get_enqueuer)]
 ProviderFactoryDep = Annotated[ProviderFactory, Depends(get_provider_factory)]
 JudgeDep = Annotated[ChatProvider, Depends(get_judge)]
 StripeGatewayDep = Annotated[StripeGatewayFactory, Depends(get_stripe_gateway_factory)]
+UrlFetcherDep = Annotated[UrlFetcher, Depends(get_url_fetcher)]
