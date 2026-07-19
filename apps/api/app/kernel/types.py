@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field, model_validator
 
 Vector = list[float]
 DocKind = Literal["pdf", "docx", "txt", "md", "csv"]
-ProviderName = Literal["anthropic", "groq", "gemini", "ollama"]
+# "canned" is the deterministic in-process provider for e2e, demos, and load
+# smoke — the factory refuses to construct it when FORGELOOP_ENV=production.
+ProviderName = Literal["anthropic", "groq", "gemini", "ollama", "canned"]
 
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 SystemBlock = Annotated[str, Field(min_length=1, max_length=2000)]

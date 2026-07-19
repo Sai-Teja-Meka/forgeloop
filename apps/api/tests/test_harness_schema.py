@@ -75,7 +75,7 @@ def test_prompt_block_length_caps_are_pinned() -> None:
 
 def test_provider_enum_is_pinned() -> None:
     node = resolve_key(_committed_schema(), "generation.provider")
-    assert node["enum"] == ["anthropic", "groq", "gemini", "ollama"]
+    assert node["enum"] == ["anthropic", "groq", "gemini", "ollama", "canned"]
 
 
 def test_sidecar_lists_exactly_the_v1_inert_knobs() -> None:

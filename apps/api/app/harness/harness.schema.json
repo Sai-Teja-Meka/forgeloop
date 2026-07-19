@@ -36,7 +36,8 @@
             "anthropic",
             "groq",
             "gemini",
-            "ollama"
+            "ollama",
+            "canned"
           ],
           "title": "Provider",
           "type": "string"
