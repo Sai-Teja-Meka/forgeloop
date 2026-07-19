@@ -1,0 +1,45 @@
+name: tribulation
+
+# The adversarial gauntlet — heavy and slow, so NOT on the per-commit path.
+# Nightly, and on every release tag, and on demand.
+on:
+  schedule:
+    - cron: "23 4 * * *" # nightly, off-the-hour
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  tribulation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: uv sync --all-packages --locked
+
+      - name: Start postgres + redis
+        run: docker compose -f docker-compose.dev.yml up -d --wait
+
+      - name: Apply migrations
+        run: cd apps/api && uv run alembic upgrade head
+
+      - name: Adversarial suites (abuse + injection + authz property)
+        run: cd apps/api && uv run pytest -m tribulation -q
+
+      - name: Golden-journey + guard-demo e2e (real worker + canned stack)
+        run: cd apps/web && pnpm exec playwright install --with-deps chromium && pnpm exec playwright test

@@ -1,6 +1,6 @@
 COMPOSE := docker compose -f docker-compose.dev.yml
 
-.PHONY: setup dev verify db-up db-down db-migrate schema-gen doctor k6-smoke
+.PHONY: setup dev verify db-up db-down db-migrate schema-gen doctor k6-smoke tribulation
 
 ## setup: install all JS and Python dependencies
 setup:
@@ -38,9 +38,21 @@ dev: db-up
 
 ## verify: the done-word — lint, typecheck, tests, builds. Green or it didn't happen.
 ## NEXT_DIST_DIR keeps verify's next build out of .next so a running dev server
-## can never corrupt it (or be corrupted by it).
+## can never corrupt it (or be corrupted by it). Fast + per-commit: the
+## `tribulation`-marked adversarial suites are EXCLUDED here (see the `test`
+## script's `-m "not tribulation"`), and stay out of the commit path.
 verify:
 	NEXT_DIST_DIR=.next-verify pnpm turbo run lint typecheck test build
+
+## tribulation: the adversarial gauntlet — assume hostile users, documents, and
+## luck. Checks the ground first (rider 4: begins with doctor), then runs the
+## abuse/injection/authz property suites AND the golden-journey + demo e2e over
+## the real worker+canned stack. Heavy and slow: nightly + release tags in CI,
+## never the per-commit path.
+tribulation: doctor db-up db-migrate
+	$(COMPOSE) exec -T redis redis-cli flushall
+	cd apps/api && uv run pytest -m tribulation -q
+	cd apps/web && pnpm exec playwright install chromium && pnpm exec playwright test
 
 ## e2e: seeded browser test — Playwright boots api+web, drives the Evolution demo.
 ## Needs the dev databases; browsers install once and cache.

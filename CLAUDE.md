@@ -7,6 +7,21 @@ harness.yaml) improves itself via a trace-mining → proposal → validation
 loop. The evaluator and promotion gate live in a sealed kernel that the
 self-improvement loop can never modify.
 
+## Product intent
+The `/traces/ingest` API is the platform WEDGE, not an archive: it exists so
+customers point the loop at ANY agent's execution traces, not just our own
+pipeline's — Forgeloop sells self-improvement over a foreign agent's traffic.
+This shapes hard rules elsewhere: external traces are MINABLE (weakness fuel
+via feedback) but never REPLAYABLE (a foreign prompt can't clear the arena's
+replay-fidelity check), so an ingest-only arena runs on the customer's GOLDEN
+SET alone — which makes canonization the wedge customer's steering wheel:
+what they canonize is what the loop is measured against and dares not
+regress. The v1 proposer is HEURISTIC by design (kind + counts, never the
+trace text); an LLM-backed proposer is a sanctioned post-v1 upgrade, and when
+it lands it MUST take its untrusted inputs through the same `fence_untrusted`
+path build_prompt and the miner already use — the injection invariant is not
+re-earned per component, it is inherited.
+
 ## Stack (do not substitute without being asked)
 - Monorepo: pnpm workspaces + Turborepo
 - apps/web: Next.js 15 (App Router), TypeScript strict, Tailwind, shadcn/ui
