@@ -4,7 +4,7 @@ Pure, single-purpose, individually verified functions. See README.md in this
 directory for the seal rules. Atoms are re-exported here as they land.
 """
 
-from .build_prompt import BEGIN_DATA, END_DATA, build_prompt
+from .build_prompt import BEGIN_DATA, END_DATA, build_prompt, fence_untrusted
 from .chunk import chunk, chunk_hash
 from .cite import cite
 from .embed import embed
@@ -144,6 +144,7 @@ __all__ = [
     "evaluate_golden_set",
     "evaluator_config_hash",
     "fact_present",
+    "fence_untrusted",
     "generate",
     "harness_changed_keys",
     "judge_item",

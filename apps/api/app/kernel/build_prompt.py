@@ -32,14 +32,27 @@ def build_prompt(harness: Harness, question: str, chunks: Sequence[ScoredChunk])
     parts.append(_DATA_HYGIENE_INSTRUCTION)
     system = "\n\n".join(parts)
 
-    fenced = "\n---\n".join(
-        f"[{index}] (chunk {chunk.chunk_id})\n{_sanitize(chunk.text)}"
+    inner = "\n---\n".join(
+        f"[{index}] (chunk {chunk.chunk_id})\n{chunk.text}"
         for index, chunk in enumerate(chunks, start=1)
     )
-    user = f"Question: {question}\n\n{BEGIN_DATA}\n{fenced}\n{END_DATA}"
+    user = f"Question: {question}\n\n{fence_untrusted(inner)}"
     return Prompt(system=system, user=user)
 
 
 def _sanitize(text: str) -> str:
     """Strip forged fence sentinels so quoted data can never close the fence."""
     return text.replace(BEGIN_DATA, "").replace(END_DATA, "")
+
+
+def fence_untrusted(text: str) -> str:
+    """Wrap untrusted text in the data fence, stripping forged sentinels first.
+
+    The single fencing primitive of the whole platform: build_prompt fences
+    retrieved chunk text with it, and the self-improvement loop fences
+    external trace text with it (miner summaries today; an LLM-backed proposer
+    post-v1 must fence its inputs through this same function). One
+    implementation means the injection invariant can never drift between the
+    query path and the loop's own reading path.
+    """
+    return f"{BEGIN_DATA}\n{_sanitize(text)}\n{END_DATA}"
