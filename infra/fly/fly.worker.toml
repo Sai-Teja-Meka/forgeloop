@@ -1,0 +1,21 @@
+# Fly.io app: the Forgeloop worker (arq). Same image as the API; no HTTP
+# service — it consumes jobs from Upstash redis. Secrets via `fly secrets set`.
+app = "forgeloop-worker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "infra/docker/python.Dockerfile"
+
+[env]
+  FORGELOOP_ENV = "production"
+
+[processes]
+  # Run from the worker package dir so `worker.main` resolves.
+  worker = "sh -c 'cd /app/apps/worker && arq worker.main.WorkerSettings'"
+
+# No [http_service]: the worker is not web-facing. Keep exactly one machine so
+# the daily retention + weekly free-loop crons fire once, not per-replica.
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1gb"
+  processes = ["worker"]

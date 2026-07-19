@@ -1,0 +1,93 @@
+name: deploy
+
+# Managed deploy on version tags: Fly (api + worker), Vercel (web).
+# The API's Fly release_command runs `alembic upgrade head` as a gate — a
+# failed migration aborts the deploy and the old version keeps serving. A
+# post-deploy /healthz gate then confirms the new sha is live before the
+# worker and web roll out.
+#
+# workflow_dispatch with dry_run=true validates configs and resolves the sha
+# WITHOUT deploying — the sanctioned dry run (see docs/deploy-managed.md).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate only; do not deploy"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+
+jobs:
+  deploy-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Validate Fly config
+        run: flyctl config validate --config infra/fly/fly.api.toml
+
+      - name: Deploy API (migrates via release_command)
+        if: env.DRY_RUN == 'false'
+        run: flyctl deploy --config infra/fly/fly.api.toml --build-arg FORGELOOP_GIT_SHA=${{ github.sha }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Healthcheck gate — new sha must be live
+        if: env.DRY_RUN == 'false'
+        run: |
+          for i in $(seq 1 30); do
+            body=$(curl -fsS https://forgeloop-api.fly.dev/healthz || true)
+            echo "$body"
+            status=$(echo "$body" | jq -r '.status // empty')
+            sha=$(echo "$body" | jq -r '.git_sha // empty')
+            if [ "$status" = "ok" ] && [ "$sha" = "${{ github.sha }}" ]; then
+              echo "healthy on ${sha}"; exit 0
+            fi
+            sleep 10
+          done
+          echo "healthcheck gate failed: /healthz never reported status=ok on this sha" >&2
+          exit 1
+
+  deploy-worker:
+    needs: deploy-api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Validate Fly config
+        run: flyctl config validate --config infra/fly/fly.worker.toml
+      - name: Deploy worker
+        if: env.DRY_RUN == 'false'
+        run: flyctl deploy --config infra/fly/fly.worker.toml --build-arg FORGELOOP_GIT_SHA=${{ github.sha }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+  deploy-web:
+    needs: deploy-api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy web to Vercel
+        if: env.DRY_RUN == 'false'
+        run: |
+          npx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          # Client stamp for the footer.
+          NEXT_PUBLIC_GIT_SHA: ${{ github.sha }}
+      - name: Dry-run note
+        if: env.DRY_RUN != 'false'
+        run: echo "dry run — Vercel deploy skipped; configs validated in the API/worker jobs"
