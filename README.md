@@ -255,8 +255,7 @@ is a card: what changed (key-level diff), why (weakness pattern + rationale),
 the arena evidence (quality delta, p-value, budgets, canon), and who landed
 it (loop / human-approved / manual edit). Above the timeline: the eval-score
 curve across versions and a weakness heatmap (kind × pipeline stage, sized in
-exemplars). When the loop keeps running without a promotion, the page says so
-— a calm "time is standing still" banner with concrete restarts — and a fresh
+exemplars). When the loop keeps running without a promotion, the page says so a calm "time is standing still" banner with concrete restarts — and a fresh
 workspace gets a designed zero-state, never a blank page. The review queue
 stays on the Loop page (exactly one queue surface); Evolution links to it.
 
